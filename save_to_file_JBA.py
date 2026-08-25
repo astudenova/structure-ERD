@@ -160,7 +160,7 @@ for i_subj, subj in enumerate(ids_myelinmeeg):
     # movement condition
     times = np.load('myelinmeeg_mov_times_dwsmpl.npy')
     t_baseline = time_to_samples([-2.25, -2.05], times)
-    t_win = time_to_samples([-0.3, -0.1], times)
+    t_win = time_to_samples([-0.2, 0], times)
     mov_alpha_pre = {reg: val[t_baseline[0]:t_baseline[1]].mean() for reg, val in data_mov.items()}
     mov_alpha_post = {reg: val[t_win[0]:t_win[1]].mean() for reg, val in data_mov.items()}
     mov_alpha_erd = {reg:mov_alpha_post[reg]/mov_alpha_pre[reg] - 1  for reg in data_mov.keys()}

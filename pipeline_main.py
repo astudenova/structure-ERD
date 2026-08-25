@@ -26,3 +26,26 @@ os.system("python myelinmeeg_preproc_meg.py")
 
 os.system("python save_to_file_JBA.py")
 os.system("python save_to_file_JBA_latency.py")
+os.system("python save_to_file_ROI.py")
+os.system("python save_to_file_ROI_latency.py")
+
+
+# ------------------------------------
+# Stats
+# ------------------------------------
+
+os.system("Rscript p_stats_JBA.R")
+os.system("Rscript p_stats_JBA_bayes.R")
+os.system("Rscript p_stats_JBA_latency.R")
+
+os.system("Rscript p_stats_native.R")
+os.system("Rscript p_stats_native_bayes.R")
+os.system("Rscript p_stats_native_latency.R")
+
+os.system("Rscript p_stats_model_check.R")
+os.system("Rscript p_stats_model_save_for_report.R")
+
+
+# ------------------------------------
+# Plotting
+# ------------------------------------

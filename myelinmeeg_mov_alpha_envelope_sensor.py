@@ -126,12 +126,9 @@ for i_subj, subj in enumerate(ids):
 
     # compute alpha envelope
     new_rp_data = new_rp._data
-    t0 = time_to_samples([0], new_rp.times)[0]
-    padlen = len(new_rp.times) - t0
-    new_rp_data_padd = np.array([np.hstack([new_rp_data[iep,:,:t0],new_rp_data[iep,:,:t0][:,-padlen:][:,::-1]]) for iep in range(new_rp.events.shape[0])])
-    env_epoched = compute_envelope(new_rp_data_padd,
+    env_epoched = compute_envelope(new_rp_data,
                                 n_epoch=new_rp.events.shape[0], n_ch=len(new_rp.ch_names), fs=fs,
-                                alpha_peaks=np.tile(alpha_peak, (len(new_rp.ch_names), 1)), subtract=True)
+                                alpha_peaks=[alpha_peak]*len(new_rp.ch_names), subtract=True)
 
     np.save(os.path.join(dir_save,subj,'ses-1','meg', subj + '_env.npy'),env_epoched)
 

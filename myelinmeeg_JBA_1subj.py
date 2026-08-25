@@ -93,7 +93,6 @@ def surf_to_parc_meg(subj, base_dir_meg, cond, subtr=False):
     # parcellate
     stc_env_fs_avg_parc = {}
     for label_name, label_idx in label_names.items():
-
         stc_env_fs_avg_parc.update({label_name:np.nanmean(stc_env_fs_avg[np.where(mapimg_lh['labels'][src[0]['vertno']]==label_idx)[0],:], axis=0)})
         stc_env_fs_avg_parc.update({label_name[:-4]+'right':np.nanmean(stc_env_fs_avg[np.where(mapimg_rh['labels'][src[1]['vertno']]==label_idx)[0]+n_vert_hemi_8k,:], axis=0)})
 

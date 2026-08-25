@@ -6,7 +6,7 @@ DIRS = load_json('dirs_files.json',os.getcwd())
 base_dir = DIRS["myelinmeeg_base_dir"]
 ids = pd.read_csv(os.path.join(base_dir, 'participants.tsv'), sep='\t')['participant_id'].to_numpy()
 
-step = 5
+step = 7
 
 if step == 1:
     # basic preprocessing

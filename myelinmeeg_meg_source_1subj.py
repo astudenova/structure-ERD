@@ -155,11 +155,7 @@ def save_env_mov_subtrerp(subj, base_dir):
     stc_fs_erp = np.mean([stc_fs[iep].data for iep in range(n_epochs)], axis=0)
     stc_fs_subtr = np.array([stc_fs[iep].data - stc_fs_erp for iep in range(n_epochs)])
     n_source = 8196
-    # cut at 0 and padd
-    t0 = time_to_samples([0],stc_fs[0].times)[0]
-    padlen = len(stc_fs[0].times) - t0
-    stc_fs_padded = [np.hstack([stc_fs_subtr[iep][:,:t0],stc_fs_subtr[iep][:,:t0][:,-padlen:][:,::-1]]) for iep in range(n_epochs)]
-    stc_cont = from_epoch_to_cont(np.array([stc_fs_padded[iep] for iep in range(n_epochs)]),n_epoch=n_epochs,n_ch=n_source)
+    stc_cont = from_epoch_to_cont(np.array([stc_fs_subtr[iep] for iep in range(n_epochs)]),n_epoch=n_epochs,n_ch=n_source)
 
     # compute averaged envelope for each vertex
     stc_env_fs = from_cont_to_epoch(compute_envelope(stc_cont[np.newaxis, :, :], 1, n_source, fs=fs,
@@ -253,5 +249,5 @@ if __name__ == '__main__':
     subj = 'sub-0' + iid[2:-1]
     print(subj)
     save_env_mov_subtrerp(subj, base_dir)
-    save_env_mns_subtrerp(subj, base_dir)
+    # save_env_mns_subtrerp(subj, base_dir)
 
