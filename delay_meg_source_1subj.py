@@ -112,6 +112,7 @@ def save_env_subtr_erp(subj, base_dir, cond):
     stc_env_native_avg = np.mean(stc_env_native, axis=0)
 
     np.save(os.path.join(dir_deriv,subj+'_task-'+cond+'_avg_env_subtr_native.npy'), stc_env_native_avg)
+    np.save(os.path.join(dir_deriv, subj + '_task-' + cond + '_avg_erp_native.npy'), stc_el_erp)
 
     # morph
     morph = mne.compute_source_morph(
@@ -136,6 +137,7 @@ def save_env_subtr_erp(subj, base_dir, cond):
     stc_env_fs_avg = np.mean(stc_env_fs, axis=0)
 
     np.save(os.path.join(dir_deriv, subj + '_task-'+cond+'_avg_env_subtr_fs.npy'), stc_env_fs_avg)
+    np.save(os.path.join(dir_deriv, subj + '_task-' + cond + '_avg_erp_fs.npy'), stc_fs_erp)
 
 
 if __name__ == '__main__':

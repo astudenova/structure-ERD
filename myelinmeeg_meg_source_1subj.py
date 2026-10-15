@@ -127,11 +127,7 @@ def save_env_mov_subtrerp(subj, base_dir):
     n_source = stc_el[0].data.shape[0]
     stc_el_erp = np.mean([stc_el[iep].data for iep in range(n_epochs)], axis=0)
     stc_el_subtr = np.array([stc_el[iep].data - stc_el_erp for iep in range(n_epochs)])
-    # cut at 0 and padd
-    t0 = time_to_samples([0],stc_el[0].times)[0]
-    padlen = len(stc_el[0].times) - t0
-    stc_el_padded = [np.hstack([stc_el_subtr[iep][:,:t0],stc_el_subtr[iep][:,:t0][:,-padlen:][:,::-1]]) for iep in range(n_epochs)]
-    stc_cont = from_epoch_to_cont(np.array([stc_el_padded[iep] for iep in range(n_epochs)]),n_epoch=n_epochs,n_ch=n_source)
+    stc_cont = from_epoch_to_cont(stc_el_subtr,n_epoch=n_epochs,n_ch=n_source)
 
     # compute averaged envelope for each vertex
     stc_env_native = from_cont_to_epoch(compute_envelope(stc_cont[np.newaxis, :, :], 1, n_source, fs=fs,
@@ -140,6 +136,7 @@ def save_env_mov_subtrerp(subj, base_dir):
     stc_env_native_avg = np.mean(stc_env_native, axis=0)
 
     np.save(os.path.join(dir_deriv,subj+'_ses-1_task-mov_avg_env_subtr_native.npy'), stc_env_native_avg)
+    np.save(os.path.join(dir_deriv, subj + '_ses-1_task-mov_avg_erp_native.npy'), stc_el_erp)
 
     # morph
     morph = mne.compute_source_morph(
@@ -163,6 +160,7 @@ def save_env_mov_subtrerp(subj, base_dir):
                                  n_epochs, int(len(stc_fs[0].times)))
     stc_env_fs_avg = np.mean(stc_env_fs, axis=0)
 
+    np.save(os.path.join(dir_deriv, subj + '_ses-1_task-mov_avg_erp_fs.npy'), stc_fs_erp)
     np.save(os.path.join(dir_deriv, subj + '_ses-1_task-mov_avg_env_subtr_fs.npy'), stc_env_fs_avg)
 
 
@@ -218,6 +216,7 @@ def save_env_mns_subtrerp(subj, base_dir):
     stc_env_native_avg = np.mean(stc_env_native, axis=0)
 
     np.save(os.path.join(dir_deriv,subj+'_ses-1_task-mns_avg_env_subtr_native.npy'), stc_env_native_avg)
+    np.save(os.path.join(dir_deriv, subj + '_ses-1_task-mns_avg_erp_native.npy'), stc_el_erp)
 
     # morph
     morph = mne.compute_source_morph(
@@ -242,6 +241,7 @@ def save_env_mns_subtrerp(subj, base_dir):
     stc_env_fs_avg = np.mean(stc_env_fs, axis=0)
 
     np.save(os.path.join(dir_deriv, subj + '_ses-1_task-mns_avg_env_subtr_fs.npy'), stc_env_fs_avg)
+    np.save(os.path.join(dir_deriv, subj + '_ses-1_task-mns_avg_erp_fs.npy'), stc_fs_erp)
 
 
 if __name__ == '__main__':
@@ -249,5 +249,5 @@ if __name__ == '__main__':
     subj = 'sub-0' + iid[2:-1]
     print(subj)
     save_env_mov_subtrerp(subj, base_dir)
-    # save_env_mns_subtrerp(subj, base_dir)
+    save_env_mns_subtrerp(subj, base_dir)
 
