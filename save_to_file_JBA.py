@@ -129,7 +129,7 @@ column_list = ['region', 'subj', 'dataset','field','age', 'alpha_erd', 'alpha_pr
              'r1_diff','r1_slope',
                 'r2s_diff','r2s_slope',
                 'mt_diff','mt_slope',
-             'r1_swm','r2s_swm','mt_swm',
+             'r1_swm','r2s_swm','mt_swm','r1_cc','r2s_cc','mt_cc',
              'gm_vol','cthick',
              'tha_massp', 'tha_myelinR1', 'tha_myelinR2s', 'tha_myelinMT', 'tha_myelinB1',
              'lgn_massp', 'lgn_myelinR1', 'lgn_myelinR2s', 'lgn_myelinMT', 'lgn_myelinB1',
@@ -156,6 +156,9 @@ for i_subj, subj in enumerate(ids_myelinmeeg):
     r1_swm = load(os.path.join(base_dir_myelinmeeg_mri,'derivatives','secondlevel','JBA31','ses-01','anat', subj + '_ses-1_R1map_parc_swm.joblib'))
     r2s_swm = load(os.path.join(base_dir_myelinmeeg_mri, 'derivatives', 'secondlevel', 'JBA31', 'ses-01', 'anat', subj + '_ses-1_R2smap_parc_swm.joblib'))
     mt_swm = load(os.path.join(base_dir_myelinmeeg_mri, 'derivatives', 'secondlevel', 'JBA31', 'ses-01', 'anat', subj + '_ses-1_MTsat_parc_swm.joblib'))
+    r1_cc = np.mean(load(os.path.join(base_dir_myelinmeeg_mri,'derivatives','secondlevel','JBA31','ses-01','anat', subj + '_ses-1_R1map_cc.joblib')))
+    r2s_cc = np.mean(load(os.path.join(base_dir_myelinmeeg_mri, 'derivatives', 'secondlevel', 'JBA31', 'ses-01', 'anat', subj + '_ses-1_R2smap_cc.joblib')))
+    mt_cc = np.mean(load(os.path.join(base_dir_myelinmeeg_mri, 'derivatives', 'secondlevel', 'JBA31', 'ses-01', 'anat', subj + '_ses-1_MTsat_cc.joblib')))
 
     # movement condition
     times = np.load('myelinmeeg_mov_times_dwsmpl.npy')
@@ -206,6 +209,7 @@ for i_subj, subj in enumerate(ids_myelinmeeg):
                         r2s_diff[region_groups['M1_left']], r2s_slope[region_groups['M1_left']],
                         mt_diff[region_groups['M1_left']], mt_slope[region_groups['M1_left']],
                         r1_swm[region_groups['M1_left']], r2s_swm[region_groups['M1_left']],mt_swm[region_groups['M1_left']],
+                        r1_cc,r2s_cc,mt_cc,
                         gm_vol[region_groups['M1_left']], cor_thick[region_groups['M1_left']],
 
                         myelinmeeg_tha_vol_massp['lh'][subj], myelinmeeg_tha_myR1_massp['lh'][subj],
@@ -231,6 +235,7 @@ for i_subj, subj in enumerate(ids_myelinmeeg):
                         mt_diff[region_groups['S1_right']], mt_slope[region_groups['S1_right']],
                         r1_swm[region_groups['S1_right']], r2s_swm[region_groups['S1_right']],
                         mt_swm[region_groups['S1_right']],
+                        r1_cc, r2s_cc, mt_cc,
                         gm_vol[region_groups['S1_right']], cor_thick[region_groups['S1_right']],
 
                         myelinmeeg_tha_vol_massp['rh'][subj], myelinmeeg_tha_myR1_massp['rh'][subj],
@@ -251,38 +256,25 @@ for i_subj, subj in enumerate(ids_myelinmeeg):
 
 # DELAY
 for i_subj, subj in enumerate(ids_delay):
-    data_aud = load(os.path.join(base_dir_delay, 'derivatives', 'aud_source', subj, 'meg',
-                                 subj + '_task-aud_char_subtr_fs_parc.joblib'))
-    data_vis = load(os.path.join(base_dir_delay, 'derivatives', 'vis_source', subj, 'meg',
-                                 subj + '_task-vis_char_subtr_fs_parc.joblib'))
-    r1_parc = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat',
-                                subj + '_R1map_parc.joblib'))
-    r2s_parc = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat',
-                                 subj + '_R2smap_parc.joblib'))
-    mt_parc = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat',
-                                subj + '_MTsat_parc.joblib'))
-    r1_diff = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat',
-                                subj + '_R1map_parc_diff.joblib'))
-    r2s_diff = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat',
-                                 subj + '_R2smap_parc_diff.joblib'))
-    mt_diff = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat',
-                                subj + '_MTsat_parc_diff.joblib'))
-    r1_slope = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat',
-                                subj + '_R1map_parc_slope.joblib'))
-    r2s_slope = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat',
-                                 subj + '_R2smap_parc_slope.joblib'))
-    mt_slope = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat',
-                                subj + '_MTsat_parc_slope.joblib'))
-    gm_vol = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat',
-                                subj + '_gm_parc.joblib'))
-    cor_thick = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat',
-                                subj + '_thick_parc.joblib'))
-    r1_swm = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat',
-                                subj + '_R1map_parc_swm.joblib'))
-    r2s_swm = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat',
-                                subj + '_R2smap_parc_swm.joblib'))
-    mt_swm = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat',
-                                subj + '_MTsat_parc_swm.joblib'))
+    data_aud = load(os.path.join(base_dir_delay, 'derivatives', 'aud_source', subj, 'meg', subj + '_task-aud_char_subtr_fs_parc.joblib'))
+    data_vis = load(os.path.join(base_dir_delay, 'derivatives', 'vis_source', subj, 'meg', subj + '_task-vis_char_subtr_fs_parc.joblib'))
+    r1_parc = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat', subj + '_R1map_parc.joblib'))
+    r2s_parc = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat', subj + '_R2smap_parc.joblib'))
+    mt_parc = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat', subj + '_MTsat_parc.joblib'))
+    r1_diff = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat', subj + '_R1map_parc_diff.joblib'))
+    r2s_diff = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat', subj + '_R2smap_parc_diff.joblib'))
+    mt_diff = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat', subj + '_MTsat_parc_diff.joblib'))
+    r1_slope = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat', subj + '_R1map_parc_slope.joblib'))
+    r2s_slope = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat', subj + '_R2smap_parc_slope.joblib'))
+    mt_slope = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat', subj + '_MTsat_parc_slope.joblib'))
+    gm_vol = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat', subj + '_gm_parc.joblib'))
+    cor_thick = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat', subj + '_thick_parc.joblib'))
+    r1_swm = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat', subj + '_R1map_parc_swm.joblib'))
+    r2s_swm = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat', subj + '_R2smap_parc_swm.joblib'))
+    mt_swm = load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat', subj + '_MTsat_parc_swm.joblib'))
+    r1_cc = np.mean(load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31','anat', subj + '_R1map_cc.joblib')))
+    r2s_cc = np.mean(load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat', subj + '_R2smap_cc.joblib')))
+    mt_cc = np.mean(load(os.path.join(base_dir_delay, 'derivatives', 'secondlevel', 'JBA31', 'anat', subj + '_MTsat_cc.joblib')))
 
     # auditory condition
     times = np.load('delay_aud_times_dwsmpl.npy')
@@ -365,6 +357,7 @@ for i_subj, subj in enumerate(ids_delay):
                         np.nanmean([r1_swm[reg] for reg in np.hstack(A1_name)], axis=0),
                         np.nanmean([r2s_swm[reg] for reg in np.hstack(A1_name)], axis=0),
                         np.nanmean([mt_swm[reg] for reg in np.hstack(A1_name)], axis=0),
+                        r1_cc,r2s_cc,mt_cc,
                         np.nanmean([gm_vol[reg] for reg in np.hstack(A1_name)], axis=0),
                         np.nanmean([cor_thick[reg] for reg in np.hstack(A1_name)], axis=0),
                         tha_vol_tmp, tha_R1_tmp, tha_R2s_tmp, tha_MT_tmp, tha_B1_tmp,
@@ -391,6 +384,7 @@ for i_subj, subj in enumerate(ids_delay):
                         np.nanmean([r1_swm[reg] for reg in np.hstack(V1_name)], axis=0),
                         np.nanmean([r2s_swm[reg] for reg in np.hstack(V1_name)], axis=0),
                         np.nanmean([mt_swm[reg] for reg in np.hstack(V1_name)], axis=0),
+                        r1_cc, r2s_cc, mt_cc,
                         np.nanmean([gm_vol[reg] for reg in np.hstack(V1_name)], axis=0),
                         np.nanmean([cor_thick[reg] for reg in np.hstack(V1_name)], axis=0),
                         tha_vol_tmp, tha_R1_tmp, tha_R2s_tmp, tha_MT_tmp, tha_B1_tmp,
