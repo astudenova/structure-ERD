@@ -112,6 +112,25 @@ def surf_to_parc_meg(subj, base_dir, cond, subtr=False):
              os.path.join(megdata_dir, subj + '_task-' + cond + '_char_fs_parc.joblib'))
 
 
+
+def surf_to_parc_mri_cc(subj, base_dir, subject=subject, subjects_dir=subjects_dir):
+    mpm_dir = os.path.join(base_dir, 'derivatives', 'mpm_ev_surf', subj, 'anat')
+    parcellation = dict(name='JulichBrain_3.1', abb='jba')
+    labels_jba = mne.read_labels_from_annot(subject=subject,
+                                            subjects_dir=subjects_dir,
+                                            parc=parcellation['name'])
+    regions = ['CorpusCallosumMask-lh','CorpusCallosumMask-rh']
+    labels_verts = [label.vertices  if label.hemi=='lh' else label.vertices+n_verts_hemi for label in labels_jba if label.name in regions]
+    # read mpms
+    mpms = ["R1map", "R2smap", "MTsat"]
+    for mpm in mpms:
+        filename = os.path.join(mpm_dir, subj +'_' +mpm + '_mid_surface.npy')
+        mpm_val = np.load(filename)
+        mpm_cc = [mpm_val[labels_verts[0]].mean(),mpm_val[labels_verts[1]].mean()]
+        filename = os.path.join(base_dir,'derivatives','secondlevel','JBA31','anat', subj + '_'+mpm+'_cc.joblib')
+        dump(mpm_cc,filename)
+
+
 def surf_to_parc_mri_der(subj, base_dir):
     mpm_dir = os.path.join(base_dir, 'derivatives', 'secondlevel', 'avg_mpm',  'anat')
 
@@ -156,6 +175,7 @@ def create_jba_in_native(subj, base_dir,jba_dir):
         os.system(
             f"mri_surf2surf --srcsubject fsaverage --trgsubject freesurfer --hemi {hemi} --sval {jba_dir}{hemi}.JulichBrainAtlas_3.1.label.mgh --tval {mri_dir}/freesurfer/label/{hemi}.JBA_native.label.mgh"
         )
+
 
 def surf_to_parc_mri_gm(subj, base_dir):
     mri_dir = os.path.join(base_dir, 'derivatives','mprage',subj, 'freesurfer')
@@ -227,6 +247,21 @@ def surf_to_parc_swm(subj, base_dir):
         dump(mpm_parc,filename)
 
 
+def surf_to_parc_meg_erp(subj, base_dir, cond):
+    megdata_dir = os.path.join(base_dir, 'derivatives', cond+'_source', subj, 'meg')
+
+    # collaps meg data to parcels
+    stc_erp_fs_avg = np.load(os.path.join(megdata_dir, subj + '_task-'+cond+'_avg_erp_fs.npy'))
+
+    # parcellate
+    stc_erp_fs_avg_parc = {}
+    for label_name, label_idx in label_names.items():
+
+        stc_erp_fs_avg_parc.update({label_name:np.nanmean(stc_erp_fs_avg[np.where(mapimg_lh['labels'][src[0]['vertno']]==label_idx)[0],:], axis=0)})
+        stc_erp_fs_avg_parc.update({label_name[:-4]+'right':np.nanmean(stc_erp_fs_avg[np.where(mapimg_rh['labels'][src[1]['vertno']]==label_idx)[0]+n_vert_hemi_8k,:], axis=0)})
+
+    dump(stc_erp_fs_avg_parc,
+             os.path.join(megdata_dir, subj + '_task-' + cond + '_char_fs_parc.joblib'))
 
 if __name__ == '__main__':
     subj = sys.argv[1]
@@ -239,5 +274,9 @@ if __name__ == '__main__':
 
     create_jba_in_native(subj, base_dir, jba_dir)
     surf_to_parc_mri_gm(subj, base_dir)
+    surf_to_parc_mri_cc(subj, base_dir)
 
     surf_to_parc_swm(subj, base_dir)
+
+    surf_to_parc_meg_erp(subj, base_dir, cond='aud')
+    surf_to_parc_meg_erp(subj, base_dir, cond='vis')
