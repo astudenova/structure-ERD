@@ -5,6 +5,7 @@ import os
 import numpy as np
 
 from tools_external import label_idx_whole_brain
+from tools_general import load_json
 
 PLOT_INSPECT_KWARGS = dict(
     views="lat",
@@ -232,6 +233,124 @@ def plot_with_sem_one_line(x, y, ax, ax_num, xlim=None, ylim=None, color_y='blue
         ax[ax_num].set_ylim(ylim)
 
 
+def plot_with_sem(
+    x,
+    y,
+    ax,
+    color="C0",
+    sem_color=None,
+    alpha=0.3,
+    label=None,
+    xlabel="Time, s",
+    ylabel="Amplitude, V",
+    xlim=None,
+    ylim=None,
+    show_sem=True,
+    legend=True,
+):
+    """
+    Plot one or multiple traces with SEM shading.
+
+    Parameters
+    ----------
+    x : array-like
+        X-axis values.
+
+    y : ndarray or list of ndarray
+        Data to plot.
+        Each ndarray should have shape (n_trials, n_timepoints).
+
+    ax : matplotlib.axes.Axes
+        Axis to plot on.
+
+    color : str or list, default='C0'
+        Line color(s).
+
+    sem_color : str or list, optional
+        Color(s) for SEM shading. If None, uses the line color.
+
+    alpha : float or list, default=0.3
+        Transparency of SEM shading.
+
+    label : str or list, optional
+        Label(s) for the legend.
+
+    xlabel, ylabel : str
+        Axis labels.
+
+    xlim, ylim : tuple, optional
+        Axis limits.
+
+    show_sem : bool, default=True
+        Whether to plot SEM shading.
+
+    legend : bool, default=True
+        Whether to display the legend.
+
+    Returns
+    -------
+    matplotlib.axes.Axes
+        The modified axis.
+    """
+    from scipy.stats import sem
+    # Convert single input into a list
+    if not isinstance(y, (list, tuple)):
+        y = [y]
+
+    n = len(y)
+
+    # Expand scalar arguments into lists
+    if not isinstance(color, (list, tuple)):
+        color = [color] * n
+
+    if sem_color is None:
+        sem_color = color
+    elif not isinstance(sem_color, (list, tuple)):
+        sem_color = [sem_color] * n
+
+    if not isinstance(alpha, (list, tuple)):
+        alpha = [alpha] * n
+
+    if label is None:
+        label = [None] * n
+    elif not isinstance(label, (list, tuple)):
+        label = [label] * n
+
+    for yi, yval in enumerate(y):
+        mean = np.mean(yval, axis=0)
+        error = sem(yval, axis=0)
+
+        if show_sem:
+            ax.fill_between(
+                x,
+                mean - error,
+                mean + error,
+                color=sem_color[yi],
+                alpha=alpha[yi],
+            )
+
+        ax.plot(
+            x,
+            mean,
+            color=color[yi],
+            label=label[yi],
+        )
+
+    ax.set_xlabel(xlabel)
+    ax.set_ylabel(ylabel)
+
+    if xlim is not None:
+        ax.set_xlim(xlim)
+
+    if ylim is not None:
+        ax.set_ylim(ylim)
+
+    if legend and any(l is not None for l in label):
+        ax.legend()
+
+    return ax
+
+
 def plot_with_sem_color(x, y, ax, ax_num, xlim, ylim, color_y, color_y_sem, alpha_level, label_y,
                         xlabel='Time, s', ylabel='Amplitude, V'):
     """
@@ -395,12 +514,13 @@ def parula_map_backward():
     return parula_back_map
 
 
-def plot_brain_views_with_parc(data, clim=None, filename='brain', cmap='bone', transparent=False,
-                               full=False, parcellation=None, mask=None, native=False,stc_native=False):
+
+def plot_brain_views_with_parc(data, colorbar_label='var',clim=None, filename='brain', cmap='bone', transparent=False, full=False, parcellation=None, mask=None):
     """
     Plots 4 brain views of the chosen data and store it to .png files.
 
     :param numpy.ndarray data: data to plot, should be the size of source space (dimensions - 1D)
+    :param str colorbar_label: varible name
     :param dict clim: color limits
     :param str filename: the beginning of the file name
     :param cmap: either str or instance of LinearSegmentedColormap, colormap to use, default = 'bone'
@@ -423,8 +543,6 @@ def plot_brain_views_with_parc(data, clim=None, filename='brain', cmap='bone', t
         stc_fixed = mne.read_source_estimate('stc_fixed_full','fsaverage')
     else:
         stc_fixed = mne.read_source_estimate('stc_fixed','fsaverage')
-    if native:
-        stc_fixed = stc_native
     stc_plot = stc_fixed.copy().crop(tmin=0, tmax=0)
     stc_plot._data = data
 
@@ -464,20 +582,35 @@ def plot_brain_views_with_parc(data, clim=None, filename='brain', cmap='bone', t
                 time_viewer=False
                 )
 
-
             # add mask if any
             if mask is not None:
-                subjects_dir = '/data/hu_studenova/mne_data/MNE-fsaverage-data'
+                paths = load_json('dirs_files.json', os.getcwd())
+                subjects_dir = paths['subjects_dir']
                 subject = 'fsaverage'
-                src = mne.setup_source_space(subject, spacing='oct6', subjects_dir=subjects_dir, add_dist=False,
-                                             n_jobs=10)
-                stc_masked = mne.SourceEstimate(mask, stc_fixed.vertices, tmin=0,
-                                                tstep=0)
-                mask_label = mne.stc_to_label(stc_masked, src=src, subjects_dir=subjects_dir,
-                                              smooth=True, connected=True)
-                lab_idx = 1 if hemi=='rh' else 0
-                for ilabel in mask_label[lab_idx]:
-                    brain.add_label(ilabel, alpha=1, color='black', borders=True)
+                if full:
+                    src = mne.setup_source_space(subject, spacing='all', subjects_dir=subjects_dir, add_dist=False,
+                                                 n_jobs=10)
+                    # only build/add the label for the hemisphere currently being plotted
+                    hemi_idx = 0 if hemi == 'lh' else 1
+                    n_lh = len(stc_fixed.vertices[0])
+                    if hemi == 'lh':
+                        hemi_mask = mask[:n_lh]
+                    else:
+                        hemi_mask = mask[n_lh:]
+                    idx_use = src[hemi_idx]['vertno'][hemi_mask.astype(bool)]
+                    this_rr = src[hemi_idx]['rr'][idx_use]
+                    label = mne.Label(idx_use, this_rr, None, hemi, "Label from stc", subject=subject,
+                                      color='black')
+                    brain.add_label(label, alpha=1, color='black', borders=2)
+                else:
+                    src = mne.setup_source_space(subject, spacing='oct6', subjects_dir=subjects_dir, add_dist=False,
+                                                 n_jobs=10)
+                    stc_masked = mne.SourceEstimate(mask, stc_fixed.vertices, tmin=0, tstep=0)
+                    mask_label = mne.stc_to_label(stc_masked, src=src, subjects_dir=subjects_dir, smooth=True,
+                                                  connected=True)
+                    lab_idx = 1 if hemi == 'rh' else 0
+                    for ilabel in mask_label[lab_idx]:
+                        brain.add_label(ilabel, alpha=1, color='black', borders=2)
 
             # ➕ Add parcellation
             if parcellation is not None:
@@ -488,7 +621,14 @@ def plot_brain_views_with_parc(data, clim=None, filename='brain', cmap='bone', t
 
     # Combine the saved images into one figure
     fig, axes = plt.subplots(2, 3, figsize=(20, 10))
-    plt.subplots_adjust(wspace=0.01, hspace=0.01)
+    fig.subplots_adjust(
+        left=0.01,
+        right=0.99,
+        top=0.99,
+        bottom=0.20,
+        wspace=-0.59,
+        hspace=-0.05
+    )
 
     hemi_order = ['rh', 'lh']
     view_order = ['lateral', 'medial', 'dorsal']
@@ -503,7 +643,7 @@ def plot_brain_views_with_parc(data, clim=None, filename='brain', cmap='bone', t
         ax.axis('off')
         os.remove(img_path)
 
-    plt.tight_layout(rect=[0, 0.05, 1, 1])  # leave space at bottom for colorbar
+    # plt.tight_layout(rect=[0, 0.20, 1, 1])  # leave space at bottom for colorbar
 
     # Add a unified colorbar
     clim_brain = first_brain.data['clim']
@@ -516,51 +656,86 @@ def plot_brain_views_with_parc(data, clim=None, filename='brain', cmap='bone', t
     sm = cm.ScalarMappable(cmap=cmap, norm=norm)
     sm.set_array([])
 
-    cbar_ax = fig.add_axes([0.3, 0.06, 0.4, 0.02])  # [left, bottom, width, height]
+    cbar_ax = fig.add_axes([0.30, 0.15, 0.40, 0.04])  # [left, bottom, width, height]
     cbar = fig.colorbar(sm, cax=cbar_ax, orientation='horizontal')
 
     # Set larger font
-    cbar.ax.tick_params(labelsize=18)
+    cbar.ax.tick_params(labelsize=24)
+
+    # Add colorbar label
+    cbar.set_label(colorbar_label, fontsize=36, labelpad=20)
 
     # Force exact limits as ticks
     tick_values = [vmin, (vmin + vmax) / 2, vmax]
-    tick_labels = [f"{val:.2f}" for val in tick_values]
+    tick_labels = [f"{val:.2f}".replace("-", "–") for val in tick_values]
     cbar.set_ticks(tick_values)
     cbar.set_ticklabels(tick_labels)
 
     plt.savefig(filename, dpi=300)
     plt.close()
 
-def plot_brain_views(data, clim=None, filename='brain', cmap='bone', transparent=False, full=False, title='',surface='inlfated'):
+
+def plot_brain_views(data, clim=None, filename='brain', cmap='bone', transparent=False, full=False, title='', surface='inflated'):
     import mne
+    import matplotlib
     from matplotlib import pyplot as plt
-    subjects_dir = '/data/hu_studenova/mne_data/MNE-fsaverage-data'
+    import matplotlib.cm as cm
+
+    paths = load_json('dirs_files.json', os.getcwd())
+    subjects_dir = paths['subjects_dir']
+
     if not clim:
         clim = dict(kind='value', lims=[np.nanmin(data), np.nanmean(data), np.nanmax(data)])
 
     if full:
         src = mne.setup_source_space('fsaverage', spacing='all', subjects_dir=subjects_dir, add_dist=False, n_jobs=10)
-
     else:
         src = mne.setup_source_space('fsaverage', spacing='oct6', subjects_dir=subjects_dir, add_dist=False, n_jobs=10)
-    fig, ax = plt.subplots(2, 2, figsize=(12, 12))
-    plot_data_on_brain(data, src,
-                       plot_title=title, make_screenshot=True,
-                       ax=ax[0, 0], views='lat', hemi='lh',
-                       clim=clim, colormap=cmap, transparent=transparent,surface=surface)
-    plot_data_on_brain(data, src,
-                       plot_title=title, make_screenshot=True,
-                       ax=ax[0, 1], views='med', hemi='lh',
-                       clim=clim, colormap=cmap, transparent=transparent,surface=surface)
-    plot_data_on_brain(data, src,
-                       plot_title=title, make_screenshot=True,
-                       ax=ax[1, 0], views='lat', hemi='rh',
-                       clim=clim, colormap=cmap, transparent=transparent,surface=surface)
-    plot_data_on_brain(data, src,
-                       plot_title=title, make_screenshot=True,
-                       ax=ax[1, 1], views='med', hemi='rh',
-                       clim=clim, colormap=cmap, transparent=transparent,surface=surface)
-    fig.savefig(filename)
+
+    fig, ax = plt.subplots(2, 2, figsize=(20, 10))
+    fig.subplots_adjust(
+        left=0.01,
+        right=0.99,
+        top=0.99,
+        bottom=0.20,
+        wspace=-0.59,
+        hspace=0.09
+    )
+
+    view_hemi_pairs = [
+        ('lat', 'lh', ax[0, 0]),
+        ('med', 'lh', ax[0, 1]),
+        ('lat', 'rh', ax[1, 0]),
+        ('med', 'rh', ax[1, 1]),
+    ]
+
+    for view, hemi, this_ax in view_hemi_pairs:
+        plot_data_on_brain(data, src,
+                            plot_title='', make_screenshot=True,
+                            ax=this_ax, views=view, hemi=hemi,
+                            clim=clim, colormap=cmap, transparent=transparent, surface=surface, colorbar=False)
+        this_ax.axis('off')
+
+    # Add a unified colorbar, matching plot_brain_views_with_parc
+    vmin = clim['lims'][0]
+    vmax = clim['lims'][2]
+
+    norm = matplotlib.colors.Normalize(vmin=vmin, vmax=vmax)
+    sm = cm.ScalarMappable(cmap=cmap, norm=norm)
+    sm.set_array([])
+
+    cbar_ax = fig.add_axes([0.30, 0.15, 0.40, 0.04])  # [left, bottom, width, height]
+    cbar = fig.colorbar(sm, cax=cbar_ax, orientation='horizontal')
+
+    cbar.ax.tick_params(labelsize=24)
+    cbar.set_label(title if title else 'var', fontsize=36, labelpad=20)
+
+    tick_values = [vmin, (vmin + vmax) / 2, vmax]
+    tick_labels = [f"{val:.2f}".replace("-", "–") for val in tick_values]
+    cbar.set_ticks(tick_values)
+    cbar.set_ticklabels(tick_labels)
+
+    fig.savefig(filename, dpi=300)
     plt.close()
 
 
@@ -641,21 +816,26 @@ def diverging_cmap(cmap_name):
     return colors.LinearSegmentedColormap.from_list('div_' + cmap_name, two_maps[::2])
 
 
-def plot_brain_regions(regions, labels, file='test', correct_names='3.1', colors=None,  hemiplot='both', borders=True):
+def plot_brain_regions(regions, labels, file='test', correct_names='3.1', colors=None,
+                        hemiplot='both', borders=True, surface='inflated', cortex='classic'):
     from matplotlib import pyplot as plt
     import matplotlib.image as mpimg
+    import mne
+
     if colors is None:
         colors = ['b'] * len(regions)
-    import mne
-    mapping31 = {'5M':'5ma','5Ci':'5mb','6ma':'presma','6v0':'6v1','7A':'pc2','CoS1':'ots1',
-                 'FG1':'GF1','FG2':'GF2','FG3':'fg3','FG4':'fg4','FG5':'fg5', 'Fp1':'ba10p',
-                 'Id4':'aId1','Op2':'OP2','STS1':'Te4','STS2':'Te5','hIP1':'ip1','hIP2':'ip2',
-                 'hOc1':'V1','hOc2':'V2','hOc4la':'V4la','hOc4lp':'V4lp','hOc4v':'V4v',
-                 'hIP3':'pc2'}
+
+    mapping31 = {'5M': '5ma', '5Ci': '5mb', '6ma': 'presma', '6v0': '6v1', '7A': 'pc2', 'CoS1': 'ots1',
+                 'FG1': 'GF1', 'FG2': 'GF2', 'FG3': 'fg3', 'FG4': 'fg4', 'FG5': 'fg5', 'Fp1': 'ba10p',
+                 'Id4': 'aId1', 'Op2': 'OP2', 'STS1': 'Te4', 'STS2': 'Te5', 'hIP1': 'ip1', 'hIP2': 'ip2',
+                 'hOc1': 'V1', 'hOc2': 'V2', 'hOc4la': 'V4la', 'hOc4lp': 'V4lp', 'hOc4v': 'V4v',
+                 'hIP3': 'pc2'}
+
     Brain = mne.viz.get_brain_class()
-    brain = Brain('fsaverage', hemiplot, 'inflated', cortex='low_contrast', background='white')
+    brain = Brain('fsaverage', hemiplot, surface,  background='white', cortex=cortex)
+
     for i, ilabel in enumerate(np.unique(regions)):
-        if correct_names=='3.0.3':
+        if correct_names == '3.0.3':
             hemi = 'lh' if ilabel[-4:] == 'left' else 'rh'
             ilabel_name = ilabel.split(' ')[:-1]
             ilabel_ed = str(' ').join(ilabel_name) + '-' + hemi
@@ -665,43 +845,47 @@ def plot_brain_regions(regions, labels, file='test', correct_names='3.1', colors
             if ilabel_name[0] == 'Area' and ilabel_name[1] == '2':
                 ilabel_ed = 'area' + str(' ').join(ilabel_name[1:2]) + '-' + hemi
             elif ilabel_name[0] == 'Area' and ilabel_name[1] == 'Te':
-                ilabel_ed = str('').join(ilabel_name[1:3]).replace('.','') + '-' + hemi
+                ilabel_ed = str('').join(ilabel_name[1:3]).replace('.', '') + '-' + hemi
             elif ilabel_name[0] == 'Area' and ilabel_name[1] in mapping31.keys():
                 ilabel_ed = str('').join(ilabel_name[1:2]).replace(ilabel_name[1], mapping31[ilabel_name[1]]) + '-' + hemi
             else:
                 ilabel_ed = str(' ').join(ilabel_name[1:2]) + '-' + hemi
-
         else:
             ilabel_ed = ilabel
-
         try:
             plot_label = [label for label in labels if label.name == ilabel_ed][0]
             brain.add_label(plot_label, color=colors[i], borders=borders)
-        except:
+        except Exception:
             print(ilabel_ed)
             print(ilabel + ' is wrong!!')
 
+    # Generate and save each view individually, at the same size as plot_brain_views_with_parc
     views = ['lateral', 'medial', 'dorsal', 'ventral']
     tmp_files = []
     for view in views:
-        print(view)
-        filename = file+'_'+view+'.png'
-        tmp_files.append(filename)
+        tmp_filename = f"{file}_{view}.png"
+        tmp_files.append(tmp_filename)
         brain.show_view(view=view)
-        brain.save_image(filename)
-
+        brain.save_image(tmp_filename)
     brain.close()
 
-    fig, axes = plt.subplots(2, 2, figsize=(20, 10))
+    # Combine saved images into one tightly-packed figure, mirroring plot_brain_views_with_parc's layout
+    fig, axes = plt.subplots(2, 2, figsize=(16, 10))
+    fig.subplots_adjust(
+        left=0.01,
+        right=0.99,
+        top=0.99,
+        bottom=0.05,
+        wspace=-0.5,
+        hspace=-0.1
+    )
 
     for ax, img_path in zip(axes.flatten(), tmp_files):
         img = mpimg.imread(img_path)
         ax.imshow(img)
         ax.axis('off')
-        ax.set_title(f'{hemi.upper()} - {view.capitalize()}')
         os.remove(img_path)
 
-    plt.tight_layout()
     plt.savefig(file, dpi=300)
     plt.close()
 
