@@ -5,7 +5,6 @@ across parameter-sensitivity experiments.
 The analysis pipeline includes:
     - Loading subject-level simulation data from experiment directories.
     - Computing alpha-band amplitude envelopes.
-    - Calculating pre- versus post-stimulus correlations across subjects.
     - Calculating ERD and peak latency for each subject.
     - Correlating ERD and peak latency with parameter values.
     - Generating plots of correlations and average amplitude envelopes
@@ -22,14 +21,6 @@ Outputs:
 Main functions:
     load_data:
         Load simulation data for a specified experiment folder.
-
-    compute_trial_correlation:
-        Calculate pre- versus post-stimulus amplitude correlations
-        across trials for each subject.
-
-    compute_subject_correlation:
-        Calculate the pre- versus post-stimulus amplitude correlation
-        across subjects using trial-averaged envelopes.
 
     compute_erd_and_latency:
         Calculate subject-level ERD and the corresponding peak latency.
@@ -105,116 +96,6 @@ def plot_all_envelopes(time, env, n_subjects, folder_name):
     plt.savefig(os.path.join(dir_figures, f'{folder_name}_all.png'))
     plt.savefig(os.path.join(dir_figures, f'{folder_name}_all.svg'))
     plt.close()
-
-
-def plot_filtered_erp(time, data, n_subjects, folder_name, fs=4000, padlen=200):
-    """Optional: same idea as plot_first_last_envelope but on the filtered
-    ERP instead of the envelope."""
-    colors = plt.cm.Blues(np.linspace(0.3, 1, n_subjects))
-    for i_subj in range(n_subjects):
-        if i_subj < 10 or i_subj > n_subjects - 10:
-            filtered = filter_in_alpha_band(data[i_subj], fs=fs, padlen=padlen)
-            plt.plot(time, np.mean(filtered, axis=0), c=colors[i_subj])
-    plt.axvline(x=550.)
-    plt.axvline(x=700.)
-    plt.xlim([200, 1000])
-    plt.xlabel('Time, ms')
-    plt.ylabel('Amplitude, a.u.')
-    plt.title('ERP')
-    plt.savefig(os.path.join(dir_figures, f'{folder_name}_erp_filtered.png'))
-    plt.close()
-
-
-def plot_random_pick(time, data, n_trials, folder_name, n_panels=15):
-    """Plot a random selection of individual trials across subjects."""
-    fig, ax = plt.subplots(5, 3, sharey=True, sharex=True)
-    ax = ax.flatten()
-    subj_pick = np.arange(5, 5 + n_panels)
-    trial_pick = np.random.randint(0, n_trials, n_panels)
-    for i in range(n_panels):
-        ax[i].plot(time, data[subj_pick[i], trial_pick[i]])
-        ax[i].axvline(x=550.)
-        ax[i].axvline(x=700.)
-        ax[i].set_xlim([200, 1000])
-        ax[i].set_xlabel('Time, ms')
-        ax[i].set_ylabel('Amplitude, a.u.')
-    ax[0].set_ylim([-40, 10])
-    plt.savefig(os.path.join(dir_figures, f'{folder_name}_random_pick.png'))
-    plt.close()
-
-
-def bin_by_pretrial_amplitude(env, time, n_subjects, win_pre=(200, 400), n_bins=5):
-    """For each subject, bin trials by their pre-stimulus amplitude and
-    average the envelope within each bin."""
-    win_pre_idx = time_to_samples(list(win_pre), times=time)
-    env_binned = np.zeros((n_subjects, n_bins, len(time)))
-    for i_subj in range(n_subjects):
-        env_t = env[i_subj]
-        pre_amp = np.mean(env_t[:, win_pre_idx[0]:win_pre_idx[1]], axis=-1)
-        bin_edges = np.append(np.percentile(pre_amp, np.arange(0, 100, 100 // n_bins)), np.max(pre_amp))
-        for i in range(len(bin_edges) - 1):
-            idx = np.multiply(pre_amp > bin_edges[i], pre_amp < bin_edges[i + 1])
-            env_binned[i_subj, i] = np.mean(env_t[idx], axis=0)
-    return env_binned
-
-
-def plot_trial_sort(time, env_trial_binned, folder_name):
-    plt.plot(time, np.mean(env_trial_binned, axis=0).T)
-    plt.xlim([200, 1000])
-    plt.xlabel('Time, ms')
-    plt.ylabel('Amplitude, a.u.')
-    plt.title('Alpha amplitude envelope')
-    plt.savefig(os.path.join(dir_figures, f'{folder_name}_trial_sort.png'))
-    plt.close()
-
-
-def compute_trial_correlation(env, time, n_subjects, win_pre=(200, 400), win_post=(600, 800)):
-    """Correlate pre- vs post-stimulus amplitude across trials, per subject."""
-    win_pre_idx = time_to_samples(list(win_pre), times=time)
-    win_post_idx = time_to_samples(list(win_post), times=time)
-    corr_tr = np.zeros((n_subjects,))
-    for i_subj in range(n_subjects):
-        env_t = env[i_subj]
-        pre_amp = np.mean(env_t[:, win_pre_idx[0]:win_pre_idx[1]], axis=-1)
-        post_amp = np.mean(env_t[:, win_post_idx[0]:win_post_idx[1]], axis=-1)
-        corr_tr[i_subj] = pearsonr(pre_amp, post_amp)[0]
-    print('Mean pre/post trial correlation:', np.mean(corr_tr))
-    return corr_tr
-
-
-def bin_by_subject_amplitude(env, time, win_pre=(200, 400), n_bins=5):
-    """Bin subjects by their average pre-stimulus amplitude."""
-    win_pre_idx = time_to_samples(list(win_pre), times=time)
-    env_avg = np.mean(env, axis=1)
-    pre_amp = np.mean(env_avg[:, win_pre_idx[0]:win_pre_idx[1]], axis=-1)
-    bin_edges = np.append(np.percentile(pre_amp, np.arange(0, 100, 100 // n_bins)), np.max(pre_amp))
-    env_binned = np.zeros((n_bins, env.shape[-1]))
-    for i in range(len(bin_edges) - 1):
-        idx = np.multiply(pre_amp > bin_edges[i], pre_amp < bin_edges[i + 1])
-        env_binned[i] = np.mean(env_avg[idx], axis=0)
-    return env_binned
-
-
-def plot_subject_sort(time, env_subject_binned, folder_name):
-    plt.plot(time, env_subject_binned.T)
-    plt.xlim([200, 1000])
-    plt.xlabel('Time, ms')
-    plt.ylabel('Amplitude, a.u.')
-    plt.title('Alpha amplitude envelope')
-    plt.savefig(os.path.join(dir_figures, f'{folder_name}_subject_sort.png'))
-    plt.close()
-
-
-def compute_subject_correlation(env, time, win_pre=(200, 400), win_post=(600, 800)):
-    """Correlate pre- vs post-stimulus amplitude across subjects (grand average)."""
-    win_pre_idx = time_to_samples(list(win_pre), times=time)
-    win_post_idx = time_to_samples(list(win_post), times=time)
-    env_t = np.mean(env, axis=1)
-    pre_amp = np.mean(env_t[:, win_pre_idx[0]:win_pre_idx[1]], axis=-1)
-    post_amp = np.mean(env_t[:, win_post_idx[0]:win_post_idx[1]], axis=-1)
-    corr_subj = pearsonr(pre_amp, post_amp)[0]
-    print('Subject-level pre/post correlation:', corr_subj)
-    return corr_subj
 
 
 def compute_erd_and_latency(env, time, n_subjects, win_pre=(250, 350),
@@ -322,16 +203,7 @@ def run_analysis(data_folder, n_subjects=40, n_trials=50, weights_subj=None, lab
         alpha_peaks=np.ones((n_trials,)) * 10.)
     time = np.load('hnn_time.npy')
 
-    # plot_all_envelopes(time, env, n_subjects, label)
-    # plot_random_pick(time, data, n_subjects, n_trials, label)
-
-    # env_trial_binned = bin_by_pretrial_amplitude(env, time, n_subjects)
-    # plot_trial_sort(time, env_trial_binned, label)
-    # compute_trial_correlation(env, time, n_subjects)
-
-    # env_subject_binned = bin_by_subject_amplitude(env, time)
-    # plot_subject_sort(time, env_subject_binned, label)
-    compute_subject_correlation(env, time)
+    plot_all_envelopes(time, env, n_subjects, label)
 
     if weights_subj is not None:
         erd, pks = compute_erd_and_latency(env, time, n_subjects)
