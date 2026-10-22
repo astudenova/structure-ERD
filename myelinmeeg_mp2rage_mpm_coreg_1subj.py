@@ -45,7 +45,7 @@ apply_deform2surf.py
 nighres is required
 """
 
-# to launch use FREESURFER AFNI MATLAB and python environment source /data/pt_02930/env/bin/activate
+# to launch use FREESURFER AFNI MATLAB and python environment
 
 import os
 import sys
