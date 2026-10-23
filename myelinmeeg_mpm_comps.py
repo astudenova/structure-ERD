@@ -350,6 +350,7 @@ def create_FA_comps(base_dir):
         nan_mask = ~np.isnan(np.mean(X, axis=0))
         fa.fit(X[:, nan_mask].T)
         save_pickle(mpm + '_fa_fit.pkl', derivatives_dir, fa)
+        # fa = load_pickle(mpm + '_fa_fit.pkl', derivatives_dir)
         fa_comps = fa.transform(X[:, nan_mask].T)
         fa_corr = np.array(
             [[pearsonr(fa_comps[:, j], mpm_data[i, nan_mask])[0] for i in range(mpm_data.shape[0])] for j in
@@ -364,12 +365,28 @@ def create_FA_comps(base_dir):
         fa_comp_projection = np.array(fa_comp_projection)
 
         # plot correlation
+        cmap = custom_colormap(['#31688E', '#ffffff', '#35B779'])
+        clim = max(np.abs(np.min(fa_corr)), np.max(fa_corr))
         fig1, ax1 = plt.subplots()
-        pltcorr = ax1.imshow(fa_corr,cmap=custom_colormap(colors=['#146152','#44803F','#B4CF66','#FFEC5C','#FF5A33']))
+        pltcorr = ax1.imshow(fa_corr,cmap=cmap, vmin=-clim, vmax=clim)
         fig1.colorbar(pltcorr)
         ax1.set_xlabel('mpm layers')
         ax1.set_ylabel('fa components')
-        plt.savefig(os.path.join(os.getcwd(),'plots', 'myelinmeeg_'+mpm + '_ses-01_fa_correlation.png'))
+        ax1.set_title('Correlation between FA component and depth surface')
+        plt.savefig(os.path.join(os.getcwd(),'plots', 'myelinmeeg_'+mpm + '_fa_correlation.png'))
+        plt.savefig(os.path.join(os.getcwd(), 'plots', 'myelinmeeg_' + mpm + '_fa_correlation.svg'))
+        plt.close()
+
+        # plot correlation
+        sel_comps = load_json('fa_selected.json', derivatives_dir)[mpm]
+        fig1, ax1 = plt.subplots()
+        ax1.set_prop_cycle('color', [plt.cm.viridis(i) for i in np.linspace(0, 1, 4)])
+        ax1.plot(fa_corr[np.abs(sel_comps)].T*np.array([np.sign(comp) if comp!=0 else 1 for comp in sel_comps]), linewidth=3, label=np.abs(sel_comps))
+        ax1.legend()
+        ax1.set_xlabel('mpm layers')
+        ax1.set_ylabel('correlation between FA component and mpm layer')
+        plt.savefig(os.path.join(os.getcwd(), 'plots', 'myelinmeeg_'+mpm + '_fa_correlation_top.png'))
+        plt.savefig(os.path.join(os.getcwd(), 'plots', 'myelinmeeg_' + mpm + '_fa_correlation_top.svg'))
         plt.close()
 
         # save component in full space
