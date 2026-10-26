@@ -6,14 +6,7 @@
 #'   3. Compute residualised predictors:
 #'        - alpha_post_res (alpha_post adjusted for alpha_pre)
 #'        - alpha_erd_res  (alpha_erd adjusted for alpha_pre)
-#'   4. Fit Bayesian mixed-effects models with region-level random intercepts:
-#'
-#'          response ~ alpha_pre +
-#'                     alpha_post_res / alpha_erd_res +
-#'                     brain_vol + field +
-#'                     skull_thick + age +
-#'                     (1 | region)
-#'
+#'   4. Fit Bayesian mixed-effects models with region-level random intercepts#'
 #'   5. Fit corresponding null models excluding the alpha predictor.
 #'   6. Evaluate model performance using:
 #'        - posterior summaries
@@ -35,17 +28,16 @@
 
 library(brms)
 library(jsonlite)
-
+set.seed(1234)
 
 # ── Helper: build formula strings ────────────────────────────────────────────
 build_formula <- function(resp, include_alpha_post = FALSE, include_alpha_erd = TRUE) {
-  tha_extra   <- if (grepl("tha_myelin$", resp)) " + tha_myelinB1" else ""
-  alpha_term  <- if (include_alpha_post) " + alpha_post_res" else if (include_alpha_erd) " + alpha_erd_res" else ""
-  paste0(
-    resp,
-    " ~ alpha_pre", alpha_term, tha_extra,
-    " + brain_vol + field + skull_thick + age + (1|region)"
-  )
+  if (include_alpha_post)
+  {paste0('alpha_post_res ~', resp," + (1|region)")}
+  else if (include_alpha_erd)
+  {paste0('alpha_erd_res ~', resp," + (1|region)")}
+  else
+  {""}
 }
 
 
@@ -73,34 +65,7 @@ matrix_to_list <- function(x) {
   lapply(seq_len(nrow(df)), function(i) as.list(df[i, ]))
 }
 
-# ── Helper: select adapt_delta ───────────────────────────────────────────────
-select_adapt_delta <- function(resp, default = adapt_delta, alpha_post = FALSE, alpha_erd = TRUE, null_model = FALSE) {
-  if (null_model){
-    if (resp == "r1_gran") 0.999999 else default
-    if (resp == "mt_gran") 0.99999 else default
-  }
-  else if (alpha_post) {
-    if (resp == "r1_gran") 0.999999 else default
-  } 
-  else if (alpha_erd) {
-    if (resp == "mt_gran") 0.999999 else default
-    if (resp == "r1_gran") 0.999999 else default
-  } 
-  else {
-    default
-  }
-}
-
-# ── Helper: select prior ─────────────────────────────────────────────────────
-select_prior <- function(resp, alpha_post = FALSE, alpha_erd = TRUE) {
-  if (alpha_post) {
-    if (resp %in% c("r1_gran", "mt_gran")) prior_tight else prior_weak
-  } else if (alpha_erd) {
-    if (resp %in% c("r1_gran", "mt_gran")) prior_tight else prior_weak
-  } else {
-    prior_weak
-  }
-}
+null_prior <- function(prior) prior[prior$class != "b", ]
 
 # ── Main function: fit, save, evaluate one response variable ─────────────────
 #' @param resp          Name of the response variable (string).
@@ -115,32 +80,23 @@ run_bayesian_analysis <- function(resp, indep, dat, save_path,
   message("Running: ", resp)
   message(strrep("=", 60))
   
-  # ── Settings ────────────────────────────────────────────────────────────────
-  if (indep=='post'){
-    prior           <- select_prior(resp, alpha_post = TRUE, alpha_erd = FALSE)
-    adapt_delta_val <- select_adapt_delta(resp, default = adapt_delta, alpha_post = TRUE, alpha_erd = FALSE, null_model = FALSE)
-    adapt_delta_val_null <- select_adapt_delta(resp, default = adapt_delta, alpha_post = FALSE, alpha_erd = FALSE, null_model = TRUE)
-  }
-  else {
-    prior           <- select_prior(resp, alpha_post = FALSE, alpha_erd = TRUE)
-    adapt_delta_val <- select_adapt_delta(resp, default = adapt_delta, alpha_post = FALSE, alpha_erd = TRUE, null_model = FALSE)
-    adapt_delta_val_null <- select_adapt_delta(resp, default = adapt_delta, alpha_post = FALSE, alpha_erd = FALSE, null_model = TRUE)
-  }
-  
+
   # ── Formulas ────────────────────────────────────────────────────────────────
-  if (indep=='post'){fml  <- build_formula(resp, include_alpha_post = TRUE, include_alpha_erd = FALSE)}
-  else {fml  <- build_formula(resp, include_alpha_post = FALSE, include_alpha_erd = TRUE)}
-  fml0 <- build_formula(resp, include_alpha_post = FALSE, include_alpha_erd = FALSE)
+  adj <- paste0(resp, "_adj")
+  if (indep=='post'){fml  <- build_formula(adj, include_alpha_post = TRUE, include_alpha_erd = FALSE)}
+  else {fml  <- build_formula(adj, include_alpha_post = FALSE, include_alpha_erd = TRUE)}
+  if (indep=='post'){fml0  <- 'alpha_post_res ~ 1 + (1|region)'}
+  else {fml0  <- 'alpha_erd_res ~ 1+ (1|region)'}
   
   # ── File paths ──────────────────────────────────────────────────────────────
   rds_m   <- file.path(save_path, paste0("brm_", indep, "_", resp, "_native.rds"))
-  rds_m0  <- file.path(save_path, paste0("brm_0_",   resp, "_native.rds"))
+  rds_m0  <- file.path(save_path, paste0("brm_0_",  indep, "_", resp, "_native.rds"))
   json_out <- file.path(save_path, paste0("native_",indep,"_results_", resp, ".json"))
   
   # ── Fit (or reload) models ──────────────────────────────────────────────────
-  m <- fit_brm(fml,  dat, prior, adapt_delta_val)
+  m <- fit_brm(fml,  dat, prior, adapt_delta)
   saveRDS(m,  rds_m)
-  m0 <- fit_brm(fml0, dat, prior, adapt_delta_val_null)
+  m0 <- fit_brm(fml0, dat, null_prior(prior), adapt_delta)
   saveRDS(m0, rds_m0)
   
   # ── Evaluation ──────────────────────────────────────────────────────────────
@@ -176,7 +132,6 @@ run_bayesian_analysis <- function(resp, indep, dat, save_path,
     response_variable = resp,
     formula_full      = fml,
     formula_null      = fml0,
-    prior_type        = if (identical(prior, prior_tight)) "tight" else "weak",
     adapt_delta_used  = adapt_delta,
     
     fixed_effects = matrix_to_list(fx),
@@ -227,7 +182,9 @@ dat$.orig_row <- seq_len(nrow(dat))
 # Split, scale, and recombine
 dat_scaled <- do.call(rbind, lapply(split(dat, dat$field), function(df_group) {
   num_cols <- names(df_group)[sapply(df_group, is.numeric)]
-  df_group[num_cols] <- as.data.frame(lapply(df_group[num_cols], function(x) x / sd(x, na.rm = TRUE)))
+  df_group[num_cols] <- lapply(df_group[num_cols], function(x) {
+    (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
+  })  
   df_group
 }))
 
@@ -242,24 +199,51 @@ dat$alpha_post_res <- alpha_post_res
 alpha_erd_res <- lm(alpha_erd ~ alpha_pre, data=dat)$residuals
 dat$alpha_erd_res <- alpha_erd_res
 
+covs_full <- "alpha_pre + brain_vol + field + skull_thick + age"
+
+# returns residuals aligned to the rows of dat (NA where the model had NA)
+adjust_var <- function(var, dat, covs, rows = rep(TRUE, nrow(dat))) {
+  out <- rep(NA_real_, nrow(dat))
+  fit <- lm(as.formula(paste(var, "~", covs)),
+            data = dat[rows, ], na.action = na.exclude)
+  out[rows] <- residuals(fit)
+  out
+}
+
+myelin_vars  <- c("r1_supra", "r1_gran", "r1_infra",
+                  "r2s_supra", "r2s_gran", "r2s_infra",
+                  "mt_supra", "mt_gran", "mt_infra")
+extra_vars   <- c("gm_vol", "cthick")
+tha_vol_vars <- "tha_massp"
+tha_myel_vars <- c("tha_myelinR1", "tha_myelinR2s", "tha_myelinMT")
+
+for (v in c(myelin_vars, extra_vars, tha_vol_vars)) {
+  dat[[paste0(v, "_adj")]] <- adjust_var(v, dat, covs_full)
+}
+for (v in tha_myel_vars) {
+  dat[[paste0(v, "_adj")]] <- adjust_var(v, dat, paste(covs_full, "+ tha_myelinB1"))
+}
+covs_sub <- "alpha_pre + brain_vol + skull_thick + age"
+dat$lgn_massp_adj <- adjust_var("lgn_massp", dat, covs_sub, dat$region == "V1")
+dat$mgn_massp_adj <- adjust_var("mgn_massp", dat, covs_sub, dat$region == "A1")
+
 # --------------------------------------------------
 # test hypotheses about myelin
 # --------------------------------------------------
 response_vars <- c(
   "r1_supra", "r1_gran", "r1_infra",
   "r2s_supra", "r2s_gran", "r2s_infra",
-  "mt_supra", "mt_gran", "mt_infra"
+  "mt_supra", "mt_gran", "mt_infra",
+  "gm_vol", "cthick",
+  "tha_massp","tha_myelinR1", "tha_myelinR2s", "tha_myelinMT"
 )
 save_path <- "/data/u_studenova_software/PycharmProjects/structure-ERD/stats"
-adapt_delta = 0.9999
-prior_weak <- c( set_prior("normal(0,1)", class="b"), 
-                 set_prior("normal(0,5)", class="Intercept"), 
-                 set_prior("student_t(3,0,2.5)", class="sd"), 
-                 set_prior("student_t(3,0,2.5)", class="sigma") )
-prior_tight <- c( set_prior("normal(0,0.5)", class="b"), 
-                  set_prior("normal(0,3)", class="Intercept"), 
-                  set_prior("student_t(3,0,1)", class="sd"), 
-                  set_prior("student_t(3,0,1)", class="sigma") )
+adapt_delta = 0.99
+
+prior <- c( set_prior("normal(0,1)", class="b"), 
+            set_prior("normal(0,1)", class="Intercept"), 
+            set_prior("exponential(3)", class="sd"), 
+            set_prior("student_t(3,0,1)", class="sigma") )
 
 # ── Run all ──────────────────────────────────────────────────────────────────
 all_results <- lapply(response_vars, run_bayesian_analysis,
@@ -272,7 +256,7 @@ names(all_results) <- response_vars
 # Optionally save all results in a single combined JSON
 write(
   toJSON(all_results, auto_unbox = TRUE, pretty = TRUE),
-  file.path(save_path, "results_all.json")
+  file.path(save_path, "native_results_bayes_post.json")
 )
 message("All results combined in: ", file.path(save_path, "native_results_bayes_post.json"))
 
@@ -298,7 +282,7 @@ message("All results combined in: ", file.path(save_path, "native_results_bayes_
 
 # Simple prior: no random effects, no sd/sigma hyperpriors needed
 prior_simple <- c(set_prior("normal(0,1)", class = "b"))
-
+prior_simple_null <- c(set_prior("normal(0,5)", class = "Intercept"))
 #' Fit and evaluate both the POST and ERD models for a single-region response.
 #'
 #' Differences from run_bayesian_analysis():
@@ -319,19 +303,18 @@ run_lgn_analysis <- function(resp, dat_region, save_path, adapt_delta = 0.9999) 
   message("\n", strrep("=", 60))
   message("LGN analysis: ", resp)
   message(strrep("=", 60))
-  
-  # Shared null formula (same for both post and erd)
-  fml0 <- paste(resp, "~ alpha_pre + brain_vol + skull_thick + age")
+  adj <- paste0(resp, "_adj")
   
   # ── Inner helper: fit one lgn model pair and evaluate ──────────────────────
   run_one <- function(model_type) {
     stopifnot(model_type %in% c("post", "erd"))
     
     alpha_term <- if (model_type == "post") "alpha_post_res" else "alpha_erd_res"
-    fml        <- paste(resp, "~ alpha_pre +", alpha_term, "+ brain_vol + skull_thick + age")
+    fml        <- paste(alpha_term,"~",adj)
+    fml0       <- paste(alpha_term, "~ 1")
     
     rds_m    <- file.path(save_path, paste0("brm_", model_type, "_", resp, "_native.rds"))
-    rds_m0   <- file.path(save_path, paste0("brm_0_",   resp, "_native.rds"))
+    rds_m0   <- file.path(save_path, paste0("brm_0_",  model_type, "_", resp, "_native.rds"))
     json_out <- file.path(save_path, paste0("native_results_lgn_", model_type, "_", resp, ".json"))
     
     message("\n  [", model_type, "] formula: ", fml)
@@ -341,7 +324,7 @@ run_lgn_analysis <- function(resp, dat_region, save_path, adapt_delta = 0.9999) 
     saveRDS(m, rds_m)
     
     # Fit or reload null model (shared across post/erd, only fitted once)
-    m0 <- fit_brm(fml0, dat_region, prior_simple, adapt_delta)
+    m0 <- fit_brm(fml0, dat_region, prior_simple_null, adapt_delta)
     saveRDS(m0, rds_m0)
     
     # Evaluate
