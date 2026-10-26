@@ -27,70 +27,23 @@
 
 library(brms)
 library(jsonlite)
-set.seed(1234)
+set.seed(123)
 
 # ── Helper: build formula strings ────────────────────────────────────────────
 build_formula <- function(resp, include_alpha_post = FALSE, include_alpha_erd = TRUE) {
-  tha_extra   <- if (grepl("tha_myelin$", resp)) " + tha_myelinB1" else ""
-  alpha_term  <- if (include_alpha_post) " + alpha_post_res" else if (include_alpha_erd) " + alpha_erd_res" else ""
-  paste0(
-    resp,
-    " ~ alpha_pre", alpha_term, tha_extra,
-    " + brain_vol + field + skull_thick + age + (1|region)"
-  )
+  if (include_alpha_post)
+    {paste0('alpha_post_res ~', resp," + (1|region)")}
+  else if (include_alpha_erd)
+    {paste0('alpha_erd_res ~', resp," + (1|region)")}
+  else
+  {""}
 }
 
-# ── Helper: select prior ─────────────────────────────────────────────────────
-select_prior <- function(resp, alpha_post = FALSE, alpha_erd = TRUE) {
-  if (alpha_post) {
-    if (resp %in% c("r1_supra", "mt_infra", "r2s_swm")) prior_tight else prior_weak
-  } else if (alpha_erd) {
-    if (resp %in% c("r1_supra", "r2s_swm")) prior_tight else prior_weak
-  } else {
-    prior_weak
-  }
-}
-
-
-# ── Helper: select adapt_delta ───────────────────────────────────────────────
-select_adapt_delta <- function(resp, default = adapt_delta, alpha_post = FALSE, alpha_erd = TRUE, null_model = FALSE) {
-  if (null_model){
-    if (resp == "mt_slope") 0.99999 else default
-    if (resp == "r2s_swm") 0.999999 else default
-    if (resp == "mt_gran") 0.99999999 else default
-    if (resp == "mt_supra") 0.999999 else default
-    if (resp == "r1_supra") 0.9999999 else default
-    if (resp == "r1_supra_res") 0.9999999 else default
-    if (resp == "r1_gran_res") 0.9999999 else default
-    if (resp == "r1_swm") 0.999999 else default
-  }
-  else if (alpha_post) {
-      if (resp == "r2s_slope") 0.999999 else default
-      if (resp == "r1_gran_res") 0.999999 else default
-      if (resp == "r1_gran") 0.999999 else default
-      if (resp == "r1_supra_res") 0.99999 else default
-      if (resp == "r1_infra_res") 0.99999 else default
-      if (resp == "r1_supra") 0.99999 else default
-      if (resp == "r2s_supra") 0.99999 else default
-      if (resp == "r2s_swm") 0.999999 else default
-    } 
-  else if (alpha_erd) {
-      if (resp == "r1_supra") 0.9999999 else default
-      if (resp == "r1_gran") 0.99999 else default
-      if (resp == "r2s_gran") 0.99999 else default
-      if (resp == "r2s_supra") 0.999999 else default
-      if (resp == "r1_infra_res") 0.999999 else default
-      if (resp == "r1_supra_res") 0.9999 else default
-      if (resp == "r2s_swm") 0.999999 else default
-      if (resp == "r1_slope") 0.99999 else default
-    } 
-  else {
-      default
-    }
-}
+# ── Helper: null prior ─────────────────────────────────────────────────────
+null_prior <- function(prior) prior[prior$class != "b", ]
 
 # ── Helper: fit one brm model ────────────────────────────────────────────────
-fit_brm <- function(formula, data, prior, adapt_delta_val) {
+fit_brm <- function(formula, data, prior, adapt_delta) {
   brm(
     formula     = formula,
     data        = data,
@@ -101,7 +54,7 @@ fit_brm <- function(formula, data, prior, adapt_delta_val) {
     iter        = 4000,
     chains      = 4,
     cores       = 4,
-    control     = list(adapt_delta = adapt_delta_val, max_treedepth = 15),
+    control     = list(adapt_delta = adapt_delta, max_treedepth = 15),
     save_pars   = save_pars(all = TRUE)
   )
 }
@@ -120,38 +73,27 @@ matrix_to_list <- function(x) {
 #' @param prior_list    Named list with elements "weak" and "tight" (brms prior vectors).
 #' @param adapt_delta   Default adapt_delta value.
 #' @return              A list with all results (also written to JSON).
-run_bayesian_analysis <- function(resp, indep, dat, save_path,
+run_bayesian_analysis <- function(resp, indep, dat, save_path, prior,
                                   adapt_delta  = 0.9999) {
   message("\n", strrep("=", 60))
   message("Running: ", resp)
   message(strrep("=", 60))
-  
+  adj <- paste0(resp, "_adj")
   # ── Formulas ────────────────────────────────────────────────────────────────
-  if (indep=='post'){fml  <- build_formula(resp, include_alpha_post = TRUE, include_alpha_erd = FALSE)}
-  else {fml  <- build_formula(resp, include_alpha_post = FALSE, include_alpha_erd = TRUE)}
-  fml0 <- build_formula(resp, include_alpha_post = FALSE, include_alpha_erd = FALSE)
-  
-  # ── Settings ────────────────────────────────────────────────────────────────
-  if (indep=='post'){
-    prior           <- select_prior(resp, alpha_post = TRUE, alpha_erd = FALSE)
-    adapt_delta_val <- select_adapt_delta(resp, default = adapt_delta, alpha_post = TRUE, alpha_erd = FALSE, null_model = FALSE)
-    adapt_delta_val_null <- select_adapt_delta(resp, default = adapt_delta, alpha_post = FALSE, alpha_erd = FALSE, null_model = TRUE)
-  }
-  else {
-    prior           <- select_prior(resp, alpha_post = FALSE, alpha_erd = TRUE)
-    adapt_delta_val <- select_adapt_delta(resp, default = adapt_delta, alpha_post = FALSE, alpha_erd = TRUE, null_model = FALSE)
-    adapt_delta_val_null <- select_adapt_delta(resp, default = adapt_delta, alpha_post = FALSE, alpha_erd = FALSE, null_model = TRUE)
-  }
+  if (indep=='post'){fml  <- build_formula(adj, include_alpha_post = TRUE, include_alpha_erd = FALSE)}
+  else {fml  <- build_formula(adj, include_alpha_post = FALSE, include_alpha_erd = TRUE)}
+  if (indep=='post'){fml0  <- 'alpha_post_res ~ 1 + (1|region)'}
+  else {fml0  <- 'alpha_erd_res ~ 1+ (1|region)'}
   
   # ── File paths ──────────────────────────────────────────────────────────────
   rds_m   <- file.path(save_path, paste0("brm_", indep, "_", resp, ".rds"))
-  rds_m0  <- file.path(save_path, paste0("brm_0_",   resp, ".rds"))
+  rds_m0  <- file.path(save_path, paste0("brm_0_", indep, "_",   resp, ".rds"))
   json_out <- file.path(save_path, paste0("JBA_",indep,"_results_", resp, ".json"))
   
   # ── Fit (or reload) models ──────────────────────────────────────────────────
-  m <- fit_brm(fml,  dat, prior, adapt_delta_val)
+  m <- fit_brm(fml,  dat, prior, adapt_delta)
   saveRDS(m,  rds_m)
-  m0 <- fit_brm(fml0, dat, prior, adapt_delta_val_null)
+  m0 <- fit_brm(fml0, dat, null_prior(prior), adapt_delta)
   saveRDS(m0, rds_m0)
   
   # ── Evaluation ──────────────────────────────────────────────────────────────
@@ -187,8 +129,8 @@ run_bayesian_analysis <- function(resp, indep, dat, save_path,
     response_variable = resp,
     formula_full      = fml,
     formula_null      = fml0,
-    prior_type        = if (identical(prior, prior_tight)) "tight" else "weak",
-    adapt_delta_used  = adapt_delta_val,
+    #prior_type        = if (identical(prior, prior_tight)) "tight" else "weak",
+    #adapt_delta_used  = adapt_delta_val,
     
     fixed_effects = matrix_to_list(fx),
     
@@ -232,7 +174,7 @@ dat <- read.csv(file.path(CODE_DIR,"stats/parc_JBA31_subtr.csv"),
                                "numeric","numeric","numeric","numeric","numeric","numeric",
                                "numeric","numeric","numeric","numeric","numeric","numeric",
                                "numeric","numeric","numeric","numeric","numeric","numeric",
-                               "numeric","numeric","numeric","numeric","numeric"))
+                               "numeric","numeric","numeric","numeric","numeric","numeric","numeric","numeric"))
 
 # Identify numeric columns
 dat$.orig_row <- seq_len(nrow(dat))
@@ -262,48 +204,85 @@ r1_gran_res <- lm(r1_gran ~ r1_swm, data=dat)$residuals
 dat$r1_gran_res <- r1_gran_res
 r1_supra_res <- lm(r1_supra ~ r1_swm, data=dat)$residuals
 dat$r1_supra_res <- r1_supra_res
+r1_infra_res <- lm(r1_infra ~ r1_cc, data=dat)$residuals
+dat$r1_infra_res_cc <- r1_infra_res
+r1_gran_res <- lm(r1_gran ~ r1_cc, data=dat)$residuals
+dat$r1_gran_res_cc <- r1_gran_res
+r1_supra_res <- lm(r1_supra ~ r1_cc, data=dat)$residuals
+dat$r1_supra_res_cc <- r1_supra_res
+covs_full <- "alpha_pre + brain_vol + field + skull_thick + age"
+
+# returns residuals aligned to the rows of dat (NA where the model had NA)
+adjust_var <- function(var, dat, covs, rows = rep(TRUE, nrow(dat))) {
+  out <- rep(NA_real_, nrow(dat))
+  fit <- lm(as.formula(paste(var, "~", covs)),
+            data = dat[rows, ], na.action = na.exclude)
+  out[rows] <- residuals(fit)
+  out
+}
+
+myelin_vars  <- c("r1_supra", "r1_gran", "r1_infra",
+                  "r2s_supra", "r2s_gran", "r2s_infra",
+                  "mt_supra", "mt_gran", "mt_infra")
+explor_vars  <- c("r1_slope", "r2s_slope", "mt_slope",
+                  "r1_swm", "r2s_swm", "mt_swm","r1_cc","r2s_cc","mt_cc",
+                  "r1_supra_res", "r1_gran_res", "r1_infra_res","r1_supra_res_cc", "r1_gran_res_cc", "r1_infra_res_cc")
+extra_vars   <- c("gm_vol", "cthick")
+tha_vol_vars <- "tha_massp"
+tha_myel_vars <- c("tha_myelinR1", "tha_myelinR2s", "tha_myelinMT")
+
+for (v in c(myelin_vars, explor_vars, extra_vars, tha_vol_vars)) {
+  dat[[paste0(v, "_adj")]] <- adjust_var(v, dat, covs_full)
+}
+for (v in tha_myel_vars) {
+  dat[[paste0(v, "_adj")]] <- adjust_var(v, dat, paste(covs_full, "+ tha_myelinB1"))
+}
+covs_sub <- "alpha_pre + brain_vol + skull_thick + age"
+dat$lgn_massp_adj <- adjust_var("lgn_massp", dat, covs_sub, dat$region == "V1_both")
+dat$mgn_massp_adj <- adjust_var("mgn_massp", dat, covs_sub, dat$region == "A1_both")
 
 
 # --------------------------------------------------
 # test hypotheses about myelin
 # --------------------------------------------------
 response_vars <- c(
-  "r1_supra", "r1_gran", "r1_infra",
+  "gm_vol","cthick",
+  "r1_supra", "r1_gran", 
+  "r1_infra",
   "r2s_supra", "r2s_gran", "r2s_infra",
   "mt_supra", "mt_gran", "mt_infra",
   "r1_slope", 
   "r2s_slope",
   "mt_slope",
-  "r1_swm", 
-  "r2s_swm",
-  "mt_swm",
-  "r1_supra_res", 
-  "r1_gran_res", 
-  "r1_infra_res"
+  "r1_swm", "r2s_swm", "mt_swm",
+  "r1_cc", "r2s_cc", "mt_cc",
+  "r1_supra_res", "r1_gran_res", "r1_infra_res",
+  "r1_supra_res_cc", "r1_gran_res_cc", "r1_infra_res_cc",
+  "tha_massp","tha_myelinR1", "tha_myelinR2s", "tha_myelinMT"
 )
 save_path <- "/data/u_studenova_software/PycharmProjects/structure-ERD/stats"
-adapt_delta = 0.9999
-prior_weak <- c( set_prior("normal(0,1)", class="b"), 
-                 set_prior("normal(0,5)", class="Intercept"), 
-                 set_prior("student_t(3,0,2.5)", class="sd"), 
-                 set_prior("student_t(3,0,2.5)", class="sigma") )
-prior_tight <- c( set_prior("normal(0,1)", class="b"), 
-                  set_prior("normal(0,5)", class="Intercept"), 
-                  set_prior("student_t(3,0,1)", class="sd"), 
-                  set_prior("student_t(3,0,1)", class="sigma") )
+adapt_delta = 0.99
+
+prior <- c( set_prior("normal(0,1)", class="b"), 
+                 set_prior("normal(0,1)", class="Intercept"), 
+                 set_prior("exponential(3)", class="sd"), 
+                 set_prior("student_t(3,0,1)", class="sigma") )
+
+prior_simple_null <- c(set_prior("normal(0,5)", class = "Intercept"))
 
 # ── Run all ──────────────────────────────────────────────────────────────────
 all_results <- lapply(response_vars, run_bayesian_analysis,
                       indep      = "post",
                       dat        = dat,
                       save_path  = save_path,
+                      prior = prior,
                       adapt_delta = adapt_delta)
 names(all_results) <- response_vars
 
 # Optionally save all results in a single combined JSON
 write(
   toJSON(all_results, auto_unbox = TRUE, pretty = TRUE),
-  file.path(save_path, "results_all.json")
+  file.path(save_path, "JBA_results_bayes_post.json")
 )
 message("All results combined in: ", file.path(save_path, "JBA_results_bayes_post.json"))
 
@@ -312,6 +291,7 @@ all_results <- lapply(response_vars, run_bayesian_analysis,
                       indep      = "erd",
                       dat        = dat,
                       save_path  = save_path,
+                      prior = prior,
                       adapt_delta = adapt_delta)
 names(all_results) <- response_vars
 
@@ -350,19 +330,20 @@ run_lgn_analysis <- function(resp, dat_region, save_path, adapt_delta = 0.9999) 
   message("\n", strrep("=", 60))
   message("LGN analysis: ", resp)
   message(strrep("=", 60))
-  
+  adj <- paste0(resp, "_adj")
   # Shared null formula (same for both post and erd)
-  fml0 <- paste(resp, "~ alpha_pre + brain_vol + skull_thick + age")
+  
   
   # ── Inner helper: fit one lgn model pair and evaluate ──────────────────────
   run_one <- function(model_type) {
     stopifnot(model_type %in% c("post", "erd"))
     
     alpha_term <- if (model_type == "post") "alpha_post_res" else "alpha_erd_res"
-    fml        <- paste(resp, "~ alpha_pre +", alpha_term, "+ brain_vol + skull_thick + age")
-    
+    fml        <- paste(alpha_term,"~",adj)
+    fml0       <- paste(alpha_term, "~ 1")
+     
     rds_m    <- file.path(save_path, paste0("brm_", model_type, "_", resp, ".rds"))
-    rds_m0   <- file.path(save_path, paste0("brm_0_",   resp, ".rds"))
+    rds_m0   <- file.path(save_path, paste0("brm_0_", model_type, "_",  resp, ".rds"))
     json_out <- file.path(save_path, paste0("results_lgn_", model_type, "_", resp, ".json"))
     
     message("\n  [", model_type, "] formula: ", fml)
@@ -372,7 +353,7 @@ run_lgn_analysis <- function(resp, dat_region, save_path, adapt_delta = 0.9999) 
     saveRDS(m, rds_m)
 
     # Fit or reload null model (shared across post/erd, only fitted once)
-    m0 <- fit_brm(fml0, dat_region, prior_simple, adapt_delta)
+    m0 <- fit_brm(fml0, dat_region, prior_simple_null, adapt_delta)
     saveRDS(m0, rds_m0)
     
     # Evaluate

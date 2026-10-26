@@ -129,7 +129,7 @@ dat <- read.csv(file.path(CODE_DIR,"stats/parc_JBA31_subtr.csv"),
                                "numeric","numeric","numeric","numeric","numeric","numeric",
                                "numeric","numeric","numeric","numeric","numeric","numeric",
                                "numeric","numeric","numeric","numeric","numeric","numeric",
-                               "numeric","numeric","numeric","numeric","numeric"))
+                               "numeric","numeric","numeric","numeric","numeric","numeric","numeric","numeric"))
 
 # Identify numeric columns
 dat$.orig_row <- seq_len(nrow(dat))
@@ -149,6 +149,7 @@ dat <- dat_scaled[order(dat_scaled$.orig_row), ]
 # Remove temporary column
 dat$.orig_row <- NULL
 
+
 alpha_post_res <- lm(alpha_post ~ alpha_pre, data=dat)$residuals
 dat$alpha_post_res <- alpha_post_res
 alpha_erd_res <- lm(alpha_erd ~ alpha_pre, data=dat)$residuals
@@ -159,6 +160,44 @@ r1_gran_res <- lm(r1_gran ~ r1_swm, data=dat)$residuals
 dat$r1_gran_res <- r1_gran_res
 r1_supra_res <- lm(r1_supra ~ r1_swm, data=dat)$residuals
 dat$r1_supra_res <- r1_supra_res
+r1_infra_res <- lm(r1_infra ~ r1_cc, data=dat)$residuals
+dat$r1_infra_res_cc <- r1_infra_res
+r1_gran_res <- lm(r1_gran ~ r1_cc, data=dat)$residuals
+dat$r1_gran_res_cc <- r1_gran_res
+r1_supra_res <- lm(r1_supra ~ r1_cc, data=dat)$residuals
+dat$r1_supra_res_cc <- r1_supra_res
+
+
+covs_full <- " alpha_pre + brain_vol + field + skull_thick + age"
+
+# returns residuals aligned to the rows of dat (NA where the model had NA)
+adjust_var <- function(var, dat, covs, rows = rep(TRUE, nrow(dat))) {
+  out <- rep(NA_real_, nrow(dat))
+  fit <- lm(as.formula(paste(var, "~", covs)),
+            data = dat[rows, ], na.action = na.exclude)
+  out[rows] <- residuals(fit)
+  out
+}
+
+myelin_vars  <- c("r1_supra", "r1_gran", "r1_infra",
+                  "r2s_supra", "r2s_gran", "r2s_infra",
+                  "mt_supra", "mt_gran", "mt_infra")
+explor_vars  <- c("r1_slope", "r2s_slope", "mt_slope",
+                  "r1_swm", "r2s_swm", "mt_swm","r1_cc","r2s_cc","mt_cc",
+                  "r1_supra_res", "r1_gran_res", "r1_infra_res","r1_supra_res_cc", "r1_gran_res_cc", "r1_infra_res_cc")
+extra_vars   <- c("gm_vol", "cthick")
+tha_vol_vars <- "tha_massp"
+tha_myel_vars <- c("tha_myelinR1", "tha_myelinR2s", "tha_myelinMT")
+
+for (v in c(myelin_vars, explor_vars, extra_vars, tha_vol_vars)) {
+  dat[[paste0(v, "_adj")]] <- adjust_var(v, dat, covs_full)
+}
+for (v in tha_myel_vars) {
+  dat[[paste0(v, "_adj")]] <- adjust_var(v, dat, paste(covs_full, "+ tha_myelinB1"))
+}
+covs_sub <- "alpha_pre + brain_vol + skull_thick + age"
+dat$lgn_massp_adj <- adjust_var("lgn_massp", dat, covs_sub, dat$region == "V1_both")
+dat$mgn_massp_adj <- adjust_var("mgn_massp", dat, covs_sub, dat$region == "A1_both")
 
 
 # --------------------------------------------------
@@ -172,15 +211,16 @@ response_vars <- c(
 
 for (response in response_vars) {
   cat("\n====", response, "====\n")
+  adj <- paste0(response, "_adj")
   
   # --- POST ---
-  formula_str <- paste(response,"~ alpha_pre + alpha_post_res + brain_vol + field + skull_thick + age + (1|region)")
+  formula_str <- paste("alpha_post_res ~", adj," + (1|region)")
   post_file <- file.path(CODE_DIR,"stats",paste0("post_", response, ".json"))
   post_fit <- run_regression(formula_str=formula_str,dat=dat,out_file=post_file)
   print(summary(post_fit$model))
   
   # --- ERD ---
-  formula_str <- paste(response,"~ alpha_pre + alpha_erd_res + brain_vol + field + skull_thick + age + (1|region)")
+  formula_str <- paste("alpha_erd_res ~", adj," + (1|region)")
   erd_file <- file.path(CODE_DIR,"stats",paste0("erd_", response, ".json"))
   erd_fit <- run_regression(formula_str = formula_str,dat = dat,out_file = erd_file)
   print(summary(erd_fit$model))
@@ -189,27 +229,24 @@ for (response in response_vars) {
 # --------------------------------------------------
 # test exploratory hypotheses
 # --------------------------------------------------
-response_vars <- c("r1_slope", 
-                   "r2s_slope",
-                   "mt_slope",
-                   "r1_swm", 
-                   "r2s_swm",
-                   "mt_swm",
-                   "r1_supra_res", 
-                   "r1_gran_res", 
-                   "r1_infra_res")
+response_vars <- c("r1_slope", "r2s_slope", "mt_slope",
+                   "r1_swm", "r2s_swm", "mt_swm",
+                   "r1_cc", "r2s_cc", "mt_cc",
+                   "r1_supra_res", "r1_gran_res", "r1_infra_res",
+                   "r1_supra_res_cc", "r1_gran_res_cc", "r1_infra_res_cc")
 
 for (response in response_vars) {
   cat("\n====", response, "====\n")
+  adj <- paste0(response, "_adj")
   
   # --- POST ---
-  formula_str <- paste(response,"~ alpha_pre + alpha_post_res + brain_vol + field + skull_thick + age + (1|region)")
+  formula_str <- paste("alpha_post_res ~", adj," + (1|region)")
   post_file <- file.path(CODE_DIR,"stats",paste0("post_", response, ".json"))
   post_fit <- run_regression(formula_str=formula_str,dat=dat,out_file=post_file)
   print(summary(post_fit$model))
   
   # --- ERD ---
-  formula_str <- paste(response,"~ alpha_pre + alpha_erd_res + brain_vol + field + skull_thick + age + (1|region)")
+  formula_str <- paste("alpha_erd_res ~", adj," + (1|region)")
   erd_file <- file.path(CODE_DIR,"stats",paste0("erd_", response, ".json"))
   erd_fit <- run_regression(formula_str = formula_str,dat = dat,out_file = erd_file)
   print(summary(erd_fit$model))
@@ -224,15 +261,15 @@ response_vars <- c("gm_vol",
 
 for (response in response_vars) {
   cat("\n====", response, "====\n")
-  
+  adj <- paste0(response, "_adj")
   # --- POST ---
-  formula_str <- paste(response,"~ alpha_pre + alpha_post_res + brain_vol + field + skull_thick + age + (1|region)")
+  formula_str <- paste("alpha_post_res ~", adj," + (1|region)")
   post_file <- file.path(CODE_DIR,"stats",paste0("post_", response, ".json"))
   post_fit <- run_regression(formula_str=formula_str,dat=dat,out_file=post_file)
   print(summary(post_fit$model))
   
   # --- ERD ---
-  formula_str <- paste(response,"~ alpha_pre + alpha_erd_res + brain_vol + field + skull_thick + age + (1|region)")
+  formula_str <- paste("alpha_erd_res ~", adj," + (1|region)")
   erd_file <- file.path(CODE_DIR,"stats",paste0("erd_", response, ".json"))
   erd_fit <- run_regression(formula_str = formula_str,dat = dat,out_file = erd_file)
   print(summary(erd_fit$model))
@@ -245,23 +282,14 @@ response_vars <- c("tha_massp","tha_myelinR1","tha_myelinR2s","tha_myelinMT")
 
 for (response in response_vars) {
   print(response)
+  adj <- paste0(response, "_adj")
 
-  
-  if (grepl("massp$", response)) {
-    formula_str <- paste(response, "~ alpha_pre + alpha_post_res + brain_vol + field + skull_thick + age + (1|region)")
-  } else {
-    formula_str <- paste(response, "~ alpha_pre + alpha_post_res + tha_myelinB1 + brain_vol + field + skull_thick + age + (1|region)")
-  }
+  formula_str <- paste("alpha_post_res ~", adj," + (1|region)")
   post_file <- file.path(CODE_DIR,"stats",paste0("post_", response, ".json"))
   post_fit <- run_regression(formula_str=formula_str,dat=dat,out_file=post_file)
   print(summary(post_fit$model))
   
-  
-  if (grepl("massp$", response)) {
-    formula_str <- paste(response, "~ alpha_pre + alpha_erd_res + brain_vol + field + skull_thick + age + (1|region)")
-  } else {
-    formula_str <- paste(response, "~ alpha_pre + alpha_erd_res + tha_myelinB1 + brain_vol + field + skull_thick + age + (1|region)")
-  }
+  formula_str <- paste("alpha_erd_res ~", adj," + (1|region)")
   erd_file <- file.path(CODE_DIR,"stats",paste0("erd_", response, ".json"))
   erd_fit <- run_regression(formula_str = formula_str,dat = dat,out_file = erd_file)
   print(summary(erd_fit$model))
@@ -271,14 +299,14 @@ for (response in response_vars) {
 # only LGN
 dat_lgn <- dat[dat$region=='V1_both',]
 response <- "lgn_massp"
-
-formula_str <- paste(response, "~ alpha_pre + alpha_post_res + brain_vol + skull_thick + age")
+adj <- paste0(response, "_adj")
+formula_str <- paste("alpha_post_res ~", adj)
 post_file <- file.path(CODE_DIR,"stats",paste0("post_", response, ".json"))
 post_fit <- run_regression_lm(formula_str=formula_str,dat=dat_lgn,out_file=post_file)
 print(summary(post_fit$model))
 
 
-formula_str <- paste(response, "~ alpha_pre + alpha_erd_res + brain_vol + skull_thick + age")
+formula_str <- paste("alpha_erd_res ~", adj)
 erd_file <- file.path(CODE_DIR,"stats",paste0("erd_", response, ".json"))
 erd_fit <- run_regression_lm(formula_str = formula_str,dat = dat_lgn,out_file = erd_file)
 print(summary(erd_fit$model))
@@ -287,14 +315,14 @@ print(summary(erd_fit$model))
 # only MGN
 dat_mgn <- dat[dat$region=='A1_both',]
 response <- "mgn_massp"
-
+adj <- paste0(response, "_adj")
 print(response)
-formula_str <- paste(response, "~ alpha_pre + alpha_post_res + brain_vol + skull_thick + age")
+formula_str <- paste("alpha_post_res ~", adj)
 post_file <- file.path(CODE_DIR,"stats",paste0("post_", response, ".json"))
 post_fit <- run_regression_lm(formula_str=formula_str,dat=dat_mgn,out_file=post_file)
 print(summary(post_fit$model))
 
-formula_str <- paste(response, "~ alpha_pre + alpha_erd_res + brain_vol + skull_thick + age")
+formula_str <- paste("alpha_erd_res ~", adj)
 erd_file <- file.path(CODE_DIR,"stats",paste0("erd_", response, ".json"))
 erd_fit <- run_regression_lm(formula_str = formula_str,dat = dat_mgn,out_file = erd_file)
 print(summary(erd_fit$model))
@@ -306,6 +334,40 @@ print(summary(erd_fit$model))
 library(lme4)
 library(ggplot2)
 library(patchwork)  # for combining plots
+
+make_plot <- function(model, xvar, data, title, xlab) {
+  mf     <- model.frame(model)
+  is_lmm <- inherits(model, "merMod")
+  cf     <- if (is_lmm) fixef(model) else coef(model)
+  beta   <- unname(cf[xvar])
+  icpt   <- unname(cf["(Intercept)"])
+  ci     <- if (is_lmm) confint(model, method = "profile") else confint(model)
+  t_val  <- coef(summary(model))[xvar, "t value"]
+  
+  plot_df <- data.frame(
+    x     = mf[[xvar]],
+    y     = mf[["alpha_erd_res"]],
+    field = data[rownames(mf), "field"]
+  )
+  label <- sprintf("beta = %.3f [%.3f, %.3f]\nt = %.2f",
+                   beta, ci[xvar, 1], ci[xvar, 2], t_val)
+  
+  ggplot(plot_df, aes(x = x, y = y)) +
+    geom_point(aes(colour = field), alpha = 0.4, size = 4) +
+    geom_abline(intercept = icpt, slope = beta, colour = "grey40", linewidth = 1) +
+    annotate("text", x = -Inf, y = Inf, label = label,
+             hjust = -0.1, vjust = 1.3, size = 3.2, fontface = "italic") +
+    labs(title = title,
+         x = paste(xlab, "(residuals)"),
+         y = "ERD (residuals)",
+         colour = "Field strength") +
+    scale_colour_manual(values = c("3T" = "#440154", "7T" = "#35B779")) +
+    theme_classic(base_size = 11) +
+    theme(legend.position = "bottom",
+          legend.title = element_text(face = "bold"))
+}
+
+lmm_ctrl <- lmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 2e5))
 
 # Nice labels for plots
 response_vars <- c(
@@ -326,78 +388,18 @@ response_labels <- c(
 )
 
 plot_list <- list()
-
 for (response in response_vars) {
-  
-  # ── 1. Full model (your existing model) ──────────────────────────────────
-  formula_full <- paste(response, "~ alpha_pre + alpha_erd_res + brain_vol + field + skull_thick + age + (1|region)")
-  model_full   <- lmer(as.formula(formula_full), data = dat, REML = FALSE,
-                       control = lmerControl(optimizer = "bobyqa",
-                                             optCtrl   = list(maxfun = 2e5)))
-  
-  # ── 2. Residualise the response on everything EXCEPT erd ─────────────
-  formula_res_y <- paste(response, "~ alpha_pre + brain_vol + field + skull_thick + age + (1|region)")
-  model_res_y   <- lmer(as.formula(formula_res_y), data = dat, REML = FALSE,
-                        control = lmerControl(optimizer = "bobyqa",
-                                              optCtrl   = list(maxfun = 2e5)))
-  resid_y <- residuals(model_res_y)
-  
-  # ── 3. Residualise erd on the same covariates ────────────────────────
-  formula_res_x <- "alpha_erd_res ~ alpha_pre + brain_vol + field + skull_thick + age + (1|region)"
-  model_res_x   <- lmer(as.formula(formula_res_x), data = dat, REML = FALSE,
-                        control = lmerControl(optimizer = "bobyqa",
-                                              optCtrl   = list(maxfun = 2e5)))
-  resid_x <- residuals(model_res_x)
-  
-  # ── 4. Pull the latency coefficient + CI from the full model ─────────────
-  coef_tbl <- coef(summary(model_full))
-  c_int <- confint(model_full, method = "profile")
-  beta      <- coef_tbl["alpha_erd_res", "Estimate"]
-  ci_lo     <- c_int["alpha_erd_res", "2.5 %"]
-  ci_hi     <- c_int["alpha_erd_res", "97.5 %"]
-  t_val     <- coef_tbl["alpha_erd_res", "t value"]
-  
-  # ── 5. Build plot data ───────────────────────────────────────────────────
-  plot_df <- data.frame(
-    resid_x = resid_x,
-    resid_y = resid_y,
-    field   = dat$field          # colour points by field (optional)
-  )
-  
-  label <- sprintf("beta = %.3f [%.3f, %.3f]\nt = %.2f", beta, ci_lo, ci_hi, t_val)
-  
-  p <- ggplot(plot_df, aes(x = resid_x, y = resid_y)) +
-    geom_point(aes(colour = field), alpha = 0.4, size = 4) +
-    geom_smooth(aes(colour = field), method = "lm", se = TRUE, linewidth = 1) +
-    annotate("text", x = -Inf, y = Inf, label = label,
-             hjust = -0.1, vjust = 1.3, size = 3.2, fontface = "italic") +
-    labs(
-      title   = response_labels[response],
-      x       = "ERD (residualised)",
-      y       = paste(response_labels[response], "(residualised)"),
-      colour  = "Field strength"
-    ) +
-    scale_colour_manual(
-      values = c("3T" = "#440154", "7T" = "#35B779")
-    ) +
-    theme_classic(base_size = 11) +
-    theme(
-      legend.position = "bottom",
-      legend.title    = element_text(face = "bold")
-    )
-  
-  plot_list[[response]] <- p
+  adj <- paste0(response, "_adj")
+  fit <- lmer(as.formula(paste("alpha_erd_res ~", adj, "+ (1|region)")),
+              data = dat, REML = FALSE, control = lmm_ctrl)
+  plot_list[[response]] <- make_plot(fit, adj, dat,
+                                     response_labels[[response]],
+                                     response_labels[[response]])
 }
-
-# ── Combine all 9 plots in a 3 × 3 grid ─────────────────────────────────────
 combined <- wrap_plots(plot_list, ncol = 3) +
-  plot_layout(guides = "collect") &
-  theme(legend.position = "bottom")
-
-ggsave(file.path(CODE_DIR,"plots","JBA_partial_regression_myelin_erd.pdf"), combined,
-       width = 12, height = 12, dpi = 300)
-
-#print(combined)
+  plot_layout(guides = "collect") & theme(legend.position = "bottom")
+ggsave(file.path(CODE_DIR, "plots", "JBA_partial_regression_myelin_erd.pdf"),
+       combined, width = 12, height = 12, dpi = 300)
 
 
 # ----------------------
@@ -427,68 +429,15 @@ response_labels <- c(
   r1_infra_res  = "R1 Infragranular residualised on SWM"
 )
 
-plot_list <- list()
 
+plot_list <- list()
 for (response in response_vars) {
-  
-  # ── 1. Full model (your existing model) ──────────────────────────────────
-  formula_full <- paste(response, "~ alpha_pre + alpha_erd_res + brain_vol + field + skull_thick + age + (1|region)")
-  model_full   <- lmer(as.formula(formula_full), data = dat, REML = FALSE,
-                       control = lmerControl(optimizer = "bobyqa",
-                                             optCtrl   = list(maxfun = 2e5)))
-  
-  # ── 2. Residualise the response on everything EXCEPT erd ─────────────
-  formula_res_y <- paste(response, "~ alpha_pre + brain_vol + field + skull_thick + age + (1|region)")
-  model_res_y   <- lmer(as.formula(formula_res_y), data = dat, REML = FALSE,
-                        control = lmerControl(optimizer = "bobyqa",
-                                              optCtrl   = list(maxfun = 2e5)))
-  resid_y <- residuals(model_res_y)
-  
-  # ── 3. Residualise erd on the same covariates ────────────────────────
-  formula_res_x <- "alpha_erd_res ~ alpha_pre + brain_vol + field + skull_thick + age + (1|region)"
-  model_res_x   <- lmer(as.formula(formula_res_x), data = dat, REML = FALSE,
-                        control = lmerControl(optimizer = "bobyqa",
-                                              optCtrl   = list(maxfun = 2e5)))
-  resid_x <- residuals(model_res_x)
-  
-  # ── 4. Pull the latency coefficient + CI from the full model ─────────────
-  coef_tbl <- coef(summary(model_full))
-  c_int <- confint(model_full, method = "profile")
-  beta      <- coef_tbl["alpha_erd_res", "Estimate"]
-  ci_lo     <- c_int["alpha_erd_res", "2.5 %"]
-  ci_hi     <- c_int["alpha_erd_res", "97.5 %"]
-  t_val     <- coef_tbl["alpha_erd_res", "t value"]
-  
-  # ── 5. Build plot data ───────────────────────────────────────────────────
-  plot_df <- data.frame(
-    resid_x = resid_x,
-    resid_y = resid_y,
-    field   = dat$field          # colour points by field (optional)
-  )
-  
-  label <- sprintf("beta = %.3f [%.3f, %.3f]\nt = %.2f", beta, ci_lo, ci_hi, t_val)
-  
-  p <- ggplot(plot_df, aes(x = resid_x, y = resid_y)) +
-    geom_point(aes(colour = field), alpha = 0.4, size = 4) +
-    geom_smooth(aes(colour = field), method = "lm", se = TRUE, linewidth = 1) +
-    annotate("text", x = -Inf, y = Inf, label = label,
-             hjust = -0.1, vjust = 1.3, size = 3.2, fontface = "italic") +
-    labs(
-      title   = response_labels[response],
-      x       = "ERD (residualised)",
-      y       = paste(response_labels[response], "(residualised)"),
-      colour  = "Field strength"
-    ) +
-    scale_colour_manual(
-      values = c("3T" = "#440154", "7T" = "#35B779")
-    ) +
-    theme_classic(base_size = 11) +
-    theme(
-      legend.position = "bottom",
-      legend.title    = element_text(face = "bold")
-    )
-  
-  plot_list[[response]] <- p
+  adj <- paste0(response, "_adj")
+  fit <- lmer(as.formula(paste("alpha_erd_res ~", adj, "+ (1|region)")),
+              data = dat, REML = FALSE, control = lmm_ctrl)
+  plot_list[[response]] <- make_plot(fit, adj, dat,
+                                     response_labels[[response]],
+                                     response_labels[[response]])
 }
 
 # ── Combine all 9 plots in a 3 × 3 grid ─────────────────────────────────────
@@ -504,122 +453,27 @@ ggsave(file.path(CODE_DIR,"plots","JBA_partial_regression_exploratory_erd.pdf"),
 # -----------------------------
 # LGN
 # -----------------------------
-response_vars <- c(
-  "tha_massp",
-"lgn_massp",
-"mgn_massp"
-)
-response_labels <- c(
-  tha_massp = "Thalamic volume",
-  lgn_massp  = "LGN volume",
-  mgn_massp   = "MGN volume"
-)
-
+response_vars   <- c("tha_massp", "lgn_massp", "mgn_massp")
+response_labels <- c(tha_massp = "Thalamic volume",
+                     lgn_massp = "LGN volume", mgn_massp = "MGN volume")
 plot_list <- list()
-
 for (response in response_vars) {
-  
-  if (response == "tha_massp"){
-    # ── 1. Full model (your existing model) ──────────────────────────────────
-    formula_full <- paste(response, "~ alpha_pre + alpha_erd_res + brain_vol + field + skull_thick + age + (1|region)")
-    model_full   <- lmer(as.formula(formula_full), data = dat, REML = FALSE,
-                         control = lmerControl(optimizer = "bobyqa",
-                                               optCtrl   = list(maxfun = 2e5)))
-    
-    # ── 2. Residualise the response on everything EXCEPT erd ─────────────
-    formula_res_y <- paste(response, "~ alpha_pre + brain_vol + field + skull_thick + age + (1|region)")
-    model_res_y   <- lmer(as.formula(formula_res_y), data = dat, REML = FALSE,
-                          control = lmerControl(optimizer = "bobyqa",
-                                                optCtrl   = list(maxfun = 2e5)))
-    resid_y <- residuals(model_res_y)
-    
-    # ── 3. Residualise erd on the same covariates ────────────────────────
-    formula_res_x <- "alpha_erd_res ~ alpha_pre + brain_vol + field + skull_thick + age + (1|region)"
-    model_res_x   <- lmer(as.formula(formula_res_x), data = dat, REML = FALSE,
-                          control = lmerControl(optimizer = "bobyqa",
-                                                optCtrl   = list(maxfun = 2e5)))
-    resid_x <- residuals(model_res_x)
-  }
-  else {
-    if (response == "lgn_massp"){dat_tmp=dat[dat$region=='V1_both',]} else {dat_tmp=dat[dat$region=='A1_both',]}
-    # ── 1. Full model (your existing model) ──────────────────────────────────
-    formula_full <- paste(response, "~ alpha_pre + alpha_erd_res + brain_vol + skull_thick + age")
-    model_full   <- lm(as.formula(formula_full), data = dat_tmp)
-    
-    # ── 2. Residualise the response on everything EXCEPT erd ─────────────
-    formula_res_y <- paste(response, "~ alpha_pre + brain_vol + skull_thick + age")
-    model_res_y   <- lm(as.formula(formula_res_y), data = dat_tmp)
-    resid_y <- residuals(model_res_y)
-    
-    # ── 3. Residualise erd on the same covariates ────────────────────────
-    formula_res_x <- "alpha_erd_res ~ alpha_pre + brain_vol + skull_thick + age"
-    model_res_x   <- lm(as.formula(formula_res_x), data = dat_tmp)
-    resid_x <- residuals(model_res_x)
-  }
-  
-  # ── 4. Pull the latency coefficient + CI from the full model ─────────────
-  coef_tbl <- coef(summary(model_full))
-  c_int <- confint(model_full)
-  beta      <- coef_tbl["alpha_erd_res", "Estimate"]
-  ci_lo     <- c_int["alpha_erd_res", "2.5 %"]
-  ci_hi     <- c_int["alpha_erd_res", "97.5 %"]
-  t_val     <- coef_tbl["alpha_erd_res", "t value"]
-  
-  # ── 5. Build plot data ───────────────────────────────────────────────────
+  adj <- paste0(response, "_adj")
   if (response == "tha_massp") {
-    plot_df <- data.frame(
-      resid_x = resid_x,
-      resid_y = resid_y,
-      field   = dat$field
-    )
+    fit <- lmer(as.formula(paste("alpha_erd_res ~", adj, "+ (1|region)")),
+                data = dat, REML = FALSE, control = lmm_ctrl)
   } else {
-    plot_df <- data.frame(
-      resid_x = resid_x,
-      resid_y = resid_y,
-      field   = dat_tmp$field
-    )
+    reg <- ifelse(response == "lgn_massp", "V1_both", "A1_both")
+    fit <- lm(as.formula(paste("alpha_erd_res ~", adj)), data = dat[dat$region == reg, ])
   }
-  
-  label <- sprintf("beta = %.3f [%.3f, %.3f]\nt = %.2f", beta, ci_lo, ci_hi, t_val)
-  
-  if (response == "tha_massp") {
-    p <- ggplot(plot_df, aes(x = resid_x, y = resid_y)) +
-      geom_point(aes(colour = field), alpha = 0.4, size = 4) +
-      geom_smooth(aes(colour = field), method = "lm", se = TRUE, linewidth = 1)
-  } else {
-    p <- ggplot(plot_df, aes(x = resid_x, y = resid_y)) +
-      geom_point(aes(colour = field), alpha = 0.4, size = 4) +
-      geom_smooth(method = "lm", se = TRUE, colour = "#440154", linewidth = 1)
-  }
-  
-  p <- p +
-    annotate("text", x = -Inf, y = Inf, label = label,
-             hjust = -0.1, vjust = 1.3, size = 3.2, fontface = "italic") +
-    labs(
-      title  = response_labels[response],
-      x      = "ERD (residualised)",
-      y      = paste(response_labels[response], "(residualised)"),
-      colour = "Field strength"
-    ) +
-    scale_colour_manual(
-      values = c("3T" = "#440154", "7T" = "#35B779")
-    ) +
-    theme_classic(base_size = 11) +
-    theme(
-      legend.position = "bottom",
-      legend.title    = element_text(face = "bold")
-    )
-  
-  plot_list[[response]] <- p
+  plot_list[[response]] <- make_plot(fit, adj, dat,
+                                     response_labels[[response]],
+                                     response_labels[[response]])
 }
-
-# ── Combine all 9 plots in a 3 × 3 grid ─────────────────────────────────────
 combined <- wrap_plots(plot_list, ncol = 3) +
-  plot_layout(guides = "collect") &
-  theme(legend.position = "bottom")
-
-ggsave(file.path(CODE_DIR,"plots","JBA_partial_regression_subcort_erd.pdf"), combined,
-       width = 12, height = 4, dpi = 300)
+  plot_layout(guides = "collect") & theme(legend.position = "bottom")
+ggsave(file.path(CODE_DIR, "plots", "JBA_partial_regression_subcort_erd.pdf"),
+       combined, width = 12, height = 4, dpi = 300)
 
 #print(combined)
 
