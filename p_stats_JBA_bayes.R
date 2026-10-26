@@ -129,8 +129,6 @@ run_bayesian_analysis <- function(resp, indep, dat, save_path, prior,
     response_variable = resp,
     formula_full      = fml,
     formula_null      = fml0,
-    #prior_type        = if (identical(prior, prior_tight)) "tight" else "weak",
-    #adapt_delta_used  = adapt_delta_val,
     
     fixed_effects = matrix_to_list(fx),
     
