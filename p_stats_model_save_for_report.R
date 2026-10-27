@@ -1,3 +1,6 @@
+# This script collects the results of the Bayesian
+# mixed-effects models and saves it to the file.
+
 library(brms)
 library(jsonlite)
 
@@ -5,7 +8,17 @@ library(jsonlite)
 save_path <- "/data/u_studenova_software/PycharmProjects/structure-ERD/stats"
 
 # Parameters of interest for the paper
-TARGET_PARAMS <- c("b_alpha_post_res", "b_alpha_erd_res", "b_latency")
+TARGET_PARAMS <-  c(
+  "b_gm_vol_adj","b_cthick_adj",
+  "b_r1_supra_adj", "b_r1_gran_adj", "b_r1_infra_adj",
+  "b_r2s_supra_adj", "b_r2s_gran_adj", "b_r2s_infra_adj",
+  "b_mt_supra_adj", "b_mt_gran_adj", "b_mt_infra_adj",
+  "b_r1_slope_adj", "b_r2s_slope_adj", "b_mt_slope_adj",
+  "b_r1_swm_adj", "b_r2s_swm_adj", "b_mt_swm_adj", "b_r1_cc_adj", "b_r2s_cc_adj", "b_mt_cc_adj",
+  "b_r1_supra_res_adj", "b_r1_gran_res_adj",  "b_r1_infra_res_adj","b_r1_supra_res_cc_adj", "b_r1_gran_res_cc_adj",  "b_r1_infra_res_cc_adj",
+  "b_tha_massp_adj","b_tha_myelinR1_adj", "b_tha_myelinR2s_adj", "b_tha_myelinMT_adj",
+  "b_lgn_massp_adj","b_mgn_massp_adj"
+)
 
 # ── Find all relevant .rds files (exclude null models) ───────────────────────
 rds_files <- list.files(save_path, pattern = "\\.rds$", full.names = TRUE)
@@ -63,10 +76,16 @@ get_bf <- function(m, rds_path) {
   if (!is.null(bf_cached)) return(as.numeric(bf_cached$bf))
   
   # Try loading the matching null model
-  null_path <- sub("brm_(post|erd|lgn|mgn)_", "brm_0_", rds_path)
-  if (!file.exists(null_path))
-    null_path <- gsub("brm_(post|erd)_", "brm_0_", rds_path)
-  if (!file.exists(null_path)) return(NA)
+  null_path <- sub(
+    "brm_(post|erd|lat)_",
+    "brm_0_\\1_",
+    rds_path
+  )
+  print(null_path)
+  
+  if (!file.exists(null_path)) {
+    return(NA_real_)
+  }
   
   m0 <- tryCatch(readRDS(null_path), error = function(e) NULL)
   if (is.null(m0)) return(NA)
