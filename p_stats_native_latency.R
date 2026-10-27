@@ -6,12 +6,11 @@
 # --------
 # 1. Load the region-wise latency and MRI feature dataset
 #    (parc_native_latency.csv).
-# 2. Standardize all numeric variables separately within MRI field strength
-#    groups (3T and 7T) to obtain comparable standardized effect estimates.
-# 3. Fit frequentist linear mixed-effects models for each cortical MRI metric.
-# 4. Extract fixed-effect estimates, t-statistics, and p-values and save
+# 2. Standardize all numeric variables separately within region to obtain comparable standardized effect estimates.
+# 3. Fit frequentist linear models for each cortical MRI metric.
+# 4. Extract beta estimates, t-statistics, and p-values and save
 #    results as JSON files.
-# 5. Fit Bayesian equivalents of the mixed-effects models using brms with
+# 5. Fit Bayesian equivalents of the linear models using brms with
 #    weakly informative priors.
 # 6. Compare each full model against a null model excluding latency using:
 #      - Bayes factors (bridge sampling),
@@ -36,9 +35,11 @@ dat <- read.csv(file.path(CODE_DIR,"stats/parc_native_latency.csv"),
 dat$.orig_row <- seq_len(nrow(dat))
 
 # Split, scale, and recombine
-dat_scaled <- do.call(rbind, lapply(split(dat, dat$field), function(df_group) {
+dat_scaled <- do.call(rbind, lapply(split(dat, dat$region), function(df_group) {
   num_cols <- names(df_group)[sapply(df_group, is.numeric)]
-  df_group[num_cols] <- as.data.frame(lapply(df_group[num_cols], function(x) x / sd(x, na.rm = TRUE)))
+  df_group[num_cols] <- lapply(df_group[num_cols], function(x) {
+    (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
+  })  
   df_group
 }))
 
@@ -48,16 +49,35 @@ dat <- dat_scaled[order(dat_scaled$.orig_row), ]
 # Remove temporary column
 dat$.orig_row <- NULL
 
+
+covs_full <- "brain_vol + field + skull_thick + age"
+
+# returns residuals aligned to the rows of dat (NA where the model had NA)
+adjust_var <- function(var, dat, covs, rows = rep(TRUE, nrow(dat))) {
+  out <- rep(NA_real_, nrow(dat))
+  fit <- lm(as.formula(paste(var, "~", covs)),
+            data = dat[rows, ], na.action = na.exclude)
+  out[rows] <- residuals(fit)
+  out
+}
+
+myelin_vars  <- c("r1_supra", "r1_gran", "r1_infra",
+                  "r2s_supra", "r2s_gran", "r2s_infra",
+                  "mt_supra", "mt_gran", "mt_infra")
+
+for (v in c(myelin_vars)) {
+  dat[[paste0(v, "_adj")]] <- adjust_var(v, dat, covs_full)
+}
+
 response_vars <- c("r1_supra", "r1_gran", "r1_infra",
                    "r2s_supra", "r2s_gran", "r2s_infra",
                    "mt_supra", "mt_gran","mt_infra")
 
 for (response in response_vars) {
   print(response)
-  
-  formula_str <- paste(response, "~ latency + brain_vol + skull_thick + age + field + (1|region)")
-  model <- lmer(as.formula(formula_str), data = dat, REML = FALSE,
-                control = lmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 2e5)))
+  adj <- paste0(response, "_adj")
+  formula_str <- paste("latency ~ ", adj)
+  model <- lm(as.formula(formula_str), data = dat)
   tbl <- coef(summary(model))
   
   # Keep beta, t-value, and p-value (if available)
@@ -97,6 +117,7 @@ library(ggdist)
 library(bridgesampling)
 library(rstan)
 library(jsonlite)
+set.seed(1234)
 
 # ── Helper: serialise a matrix / array safely for JSON ───────────────────────
 matrix_to_list <- function(x) {
@@ -106,25 +127,21 @@ matrix_to_list <- function(x) {
 }
 
 save_path <- "/data/u_studenova_software/PycharmProjects/structure-ERD/stats"
-adapt_delta = 0.9999
-prior_weak <- c( set_prior("normal(0,1)", class="b"), 
-                 set_prior("normal(0,5)", class="Intercept"), 
-                 set_prior("student_t(3,0,2.5)", class="sd"), 
-                 set_prior("student_t(3,0,2.5)", class="sigma") )
-prior_tight <- c( set_prior("normal(0,1)", class="b"), 
-                  set_prior("normal(0,5)", class="Intercept"), 
-                  set_prior("student_t(3,0,1)", class="sd"), 
-                  set_prior("student_t(3,0,1)", class="sigma") )
+adapt_delta = 0.99
 
+prior <- c( set_prior("normal(0,1)", class="b"), 
+            set_prior("normal(0,1)", class="Intercept"),  
+            set_prior("student_t(3,0,1)", class="sigma") )
+null_prior <- function(prior) prior[prior$class != "b", ]
 for (resp in response_vars) {
   print(resp)
+  adj <- paste0(resp, "_adj")
   # build formula dynamically
-  fml <- paste(resp, "~ latency + brain_vol + skull_thick + age + field + (1|region)")
-  fml0 <- paste(resp, "~ brain_vol + skull_thick + age + field + (1|region)")
+  fml <- paste("latency ~ ", adj)
+  fml0 <- paste("latency ~ 1")
   fml  <- if (inherits(fml,  "formula")) deparse(fml)  else as.character(fml)
   fml0 <- if (inherits(fml0, "formula")) deparse(fml0) else as.character(fml0)
-  prior=prior_weak
-  
+
   #fit model
   m <- brm(
     formula = fml,
@@ -144,7 +161,7 @@ for (resp in response_vars) {
     formula = fml0,
     data = dat,
     family = gaussian(),
-    prior = prior,
+    prior = null_prior(prior),
     warmup = 1000,
     sample_prior = TRUE,
     iter = 4000,
@@ -156,7 +173,7 @@ for (resp in response_vars) {
   
   # save model
   saveRDS(m, file = file.path(save_path, paste0("brm_lat_", resp, "_native.rds")))
-  saveRDS(m0, file = file.path(save_path, paste0("brm_lat0_", resp, "_native.rds")))
+  saveRDS(m0, file = file.path(save_path, paste0("brm_0_lat_", resp, "_native.rds")))
   
   # ── Evaluation ──────────────────────────────────────────────────────────────
   smry    <- summary(m)
@@ -191,7 +208,6 @@ for (resp in response_vars) {
     response_variable = resp,
     formula_full      = fml,
     formula_null      = fml0,
-    prior_type        = if (identical(prior, prior_tight)) "tight" else "weak",
     adapt_delta_used  = adapt_delta,
     
     fixed_effects = matrix_to_list(fx),
