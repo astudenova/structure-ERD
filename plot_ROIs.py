@@ -80,6 +80,18 @@ for icond, cond in enumerate(conds):
                                filename=os.path.join(os.getcwd(), 'plots','myelinmeeg_'+cond+'_native_verts.pdf'), cmap=cmap,
                      transparent=True, full=True, surface='inflated', title='Individual ROI, '+ cond_names[icond])
 
+roi_count = {}
+for cond in conds:
+    all_rois = []
+    for subj in ids_myelinmeeg:
+        megdata_dir = os.path.join(base_dir_myelinmeeg_meg, 'derivatives', cond+'_source', subj, 'ses-1', 'meg')
+        locations = load_json(subj + '_' + cond + '_ica_locs.json', megdata_dir)
+        sel_loc = load_json(subj + '_' + cond + '_sel_ica.json', megdata_dir)
+        all_rois.append(locations[sel_loc])
+    all_rois = np.hstack(all_rois)
+    unique_names = np.unique(all_rois)
+    roi_count[cond] = {n:np.sum(all_rois==n) for n in unique_names}
+
 
 conds = ['aud', 'vis']
 cond_names = ['auditory condition', 'visual condition']
@@ -97,3 +109,17 @@ for icond, cond in enumerate(conds):
     plot_brain_views(np.mean(all_idx, axis=0),
                                filename=os.path.join(os.getcwd(), 'plots','delay_'+cond+'_native_verts.pdf'), cmap=cmap,
                      transparent=True, full=True, surface='inflated', title='Individual ROI, '+ cond_names[icond])
+
+
+for cond in conds:
+    all_rois = []
+    for subj in ids_delay:
+        megdata_dir = os.path.join(base_dir_delay, 'derivatives', cond + '_source', subj, 'meg')
+        locations = load_json(subj + '_' + cond + '_ica_locs.json', megdata_dir)
+        sel_loc = load_json(subj + '_' + cond + '_sel_ica.json', megdata_dir)
+        all_rois.append(locations[sel_loc])
+    all_rois = np.hstack(all_rois)
+    unique_names = np.unique(all_rois)
+    roi_count[cond] = {n:np.sum(all_rois==n) for n in unique_names}
+
+print(roi_count)
