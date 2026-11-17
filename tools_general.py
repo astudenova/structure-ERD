@@ -441,9 +441,14 @@ def loc_labels(data, src, subjects_dir, subject='fsaverage',atlas='DK'):
                                             subjects_dir=subjects_dir, parc=parcellation['name'])
         labels = labels[:-2]
     elif atlas == 'jba':
-        parcellation = dict(name='JulichBrain_3.1', abb='jba')
-        labels = mne.read_labels_from_annot(subject,
-                                            subjects_dir=subjects_dir, parc=parcellation['name'])
+        try:
+            parcellation = dict(name='JulichBrain_3.1', abb='jba')
+            labels = mne.read_labels_from_annot(subject,
+                                                subjects_dir=subjects_dir, parc=parcellation['name'])
+        except:
+            parcellation = dict(name='JBA_native', abb='jba')
+            labels = mne.read_labels_from_annot(subject,
+                                                subjects_dir=subjects_dir, parc=parcellation['name'])
     elif atlas == 'Yeo':
         names = {1: 'Visual', 2: 'Somatomotor', 3: 'Dorsal Attention',
                  4: 'Salience / Ventral Attention',
