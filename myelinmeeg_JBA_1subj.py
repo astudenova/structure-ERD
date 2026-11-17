@@ -154,7 +154,7 @@ def surf_to_parc_mri_der(subj, base_dir_mri):
 
 
 def create_jba_in_native(subj, base_dir_mri):
-    mri_dir = os.path.join(base_dir_mri, 'derivatives', 'mp2rage_preproc', subj, 'ses-01','anat')
+    mri_dir = os.path.join(base_dir_mri, 'derivatives', 'mpm_fs_1mm', subj, 'ses-01','anat')
     jba_dir_surf = os.path.join(jba_dir,'fsaverage_surface/')
     os.environ['SUBJECTS_DIR'] = mri_dir
     os.system('echo $SUBJECTS_DIR')
@@ -164,6 +164,40 @@ def create_jba_in_native(subj, base_dir_mri):
         os.system(
             f"mri_surf2surf --srcsubject fsaverage --trgsubject freesurfer --hemi {hemi} --sval {jba_dir_surf}{hemi}.JulichBrainAtlas_3.1.label.mgh --tval {mri_dir}/freesurfer/label/{hemi}.JBA_native.label.mgh"
         )
+
+
+
+def labels_mgh_to_annot(subj, base_dir_mri):
+    from nibabel.freesurfer.io import write_annot
+    mri_dir = os.path.join(base_dir_mri, 'derivatives', 'mpm_fs_1mm', subj, 'ses-01','anat')
+    rng = np.random.default_rng(0)
+    id2name = {int(label_idx): label_name for label_name, label_idx in label_names.items()}
+    for hemi in ['lh','rh']:
+        label_path = f"{mri_dir}/freesurfer/label/{hemi}.JBA_native.label.mgh"
+        label = nibabel.load(label_path).get_fdata()[:,0,0]
+        n_vertices = label.shape[0]
+        label = np.rint(label).astype(np.int64)
+
+        # Unique parcel IDs -> contiguous indices into the color table
+        ids = np.unique(label)
+        if 0 not in ids:  # make sure an "unknown" entry exists
+            ids = np.insert(ids, 0, 0)
+        idx = np.searchsorted(ids, label)  # per-vertex row index in ctab
+
+        # Names and unique colors (R, G, B, T)
+        names, ctab, used = [], [], set()
+        for pid in ids:
+            names.append(id2name.get(int(pid), f"parcel_{pid}"))
+            rgb = tuple(rng.integers(30, 226, size=3).tolist())
+            while rgb in used:
+                rgb = tuple(rng.integers(30, 226, size=3).tolist())
+            used.add(rgb)
+            ctab.append([*rgb, 0])
+        ctab = np.array(ctab, dtype=np.int64)
+
+        out_path = f"{mri_dir}/freesurfer/label/{hemi}.JBA_native.annot"
+        write_annot(out_path, idx, ctab, names, fill_ctab=True)
+        print(f"{hemi}: {n_vertices} vertices, {len(ids)} entries -> {out_path}")
 
 
 def surf_to_parc_mri_gm(subj, base_dir_mri):
@@ -256,18 +290,19 @@ if __name__ == '__main__':
     iid = sys.argv[1]
     print(iid)
     subj = 'sub-0' + iid[2:-1]
-    surf_to_parc_mri(subj, base_dir_mri)
-    surf_to_parc_mri_der(subj, base_dir_mri)
-    surf_to_parc_meg(subj, base_dir_meg, cond='mov')
-    surf_to_parc_meg(subj, base_dir_meg, cond='mns')
-
-    surf_to_parc_meg(subj, base_dir_meg, cond='mov', subtr=True)
-    surf_to_parc_meg(subj, base_dir_meg, cond='mns', subtr=True)
-
-    create_jba_in_native(subj, base_dir_mri)
-    surf_to_parc_mri_gm(subj, base_dir_mri)
-    surf_to_parc_mri_swm(subj, base_dir_mri)
-    surf_to_parc_mri_cc(subj, base_dir_mri)
-
-    surf_to_parc_meg_erp(subj, base_dir_meg, cond='mov')
-    surf_to_parc_meg_erp(subj, base_dir_meg, cond='mns')
+    # surf_to_parc_mri(subj, base_dir_mri)
+    # surf_to_parc_mri_der(subj, base_dir_mri)
+    # surf_to_parc_meg(subj, base_dir_meg, cond='mov')
+    # surf_to_parc_meg(subj, base_dir_meg, cond='mns')
+    #
+    # surf_to_parc_meg(subj, base_dir_meg, cond='mov', subtr=True)
+    # surf_to_parc_meg(subj, base_dir_meg, cond='mns', subtr=True)
+    #
+    # create_jba_in_native(subj, base_dir_mri)
+    labels_mgh_to_annot(subj, base_dir_mri)
+    # surf_to_parc_mri_gm(subj, base_dir_mri)
+    # surf_to_parc_mri_swm(subj, base_dir_mri)
+    # surf_to_parc_mri_cc(subj, base_dir_mri)
+    #
+    # surf_to_parc_meg_erp(subj, base_dir_meg, cond='mov')
+    # surf_to_parc_meg_erp(subj, base_dir_meg, cond='mns')
