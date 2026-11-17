@@ -682,7 +682,7 @@ def plot_brain_views(data, clim=None, filename='brain', cmap='bone', transparent
     import matplotlib.cm as cm
 
     paths = load_json('dirs_files.json', os.getcwd())
-    subjects_dir = paths['subjects_dir']
+    subjects_dir = paths['subjects_dir_fs']
 
     if not clim:
         clim = dict(kind='value', lims=[np.nanmin(data), np.nanmean(data), np.nanmax(data)])
