@@ -21,7 +21,7 @@ from tools_signal import time_to_samples
 
 DIRS = load_json('dirs_files.json',os.getcwd())
 base_dir_myelinmeeg_mri = DIRS["myelinmeeg_base_dir"]
-base_dir_myelinmeeg_meg = DIRS["myelinmeeg_der_meg"]
+base_dir_myelinmeeg_meg = DIRS["myelinmeeg_base_dir_meg"]
 base_dir_delay = DIRS["delay_base_dir"]
 ids_myelinmeeg = pd.read_csv(os.path.join(base_dir_myelinmeeg_mri, 'participants.tsv'), sep='\t')['participant_id'].to_numpy()
 ids_delay = load_json('delay_ids.json',os.getcwd())
