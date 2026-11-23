@@ -6,7 +6,7 @@ DIRS = load_json('dirs_files.json',os.getcwd())
 base_dir = DIRS["myelinmeeg_base_dir"]
 ids = pd.read_csv(os.path.join(base_dir, 'participants.tsv'), sep='\t')['participant_id'].to_numpy()
 
-step = 7
+step = 8
 
 if step == 1:
     # basic preprocessing
@@ -46,3 +46,9 @@ if step == 7:
         print(subj)
         os.system(f"python myelinmeeg_ROI_1subj.py my{subj[-2:]}a")
 
+
+if step == 8:
+    # parcellate data driven ROI
+    for subj in ids:
+        print(subj)
+        os.system(f"python myelinmeeg_mpm_tracts_1subj.py my{subj[-2:]}a")
