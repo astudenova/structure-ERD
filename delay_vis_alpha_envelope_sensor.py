@@ -98,7 +98,7 @@ for i_subj, subj in enumerate(ids):
     epochs_data = epochs._data
     env_epoched = compute_envelope(epochs_data,
                                 n_epoch=epochs.events.shape[0], n_ch=len(epochs.ch_names), fs=fs,
-                                alpha_peaks=[alpha_peak]*len(new_rp.ch_names), subtract=True)
+                                alpha_peaks=[alpha_peak]*len(epochs.ch_names), subtract=True)
 
     np.save(os.path.join(dir_save, subj, 'ses-1', 'meg', subj + '_env.npy'), env_epoched)
 
