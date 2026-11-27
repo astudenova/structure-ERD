@@ -28,14 +28,14 @@
 
 library(brms)
 library(jsonlite)
-set.seed(1234)
+set.seed(123)
 
 # ── Helper: build formula strings ────────────────────────────────────────────
 build_formula <- function(resp, include_alpha_post = FALSE, include_alpha_erd = TRUE) {
   if (include_alpha_post)
-  {paste0('alpha_post_res ~', resp," + (1|region)")}
+  {paste0('alpha_post_res ~', resp," + (1|region) + (1|subj)")}
   else if (include_alpha_erd)
-  {paste0('alpha_erd_res ~', resp," + (1|region)")}
+  {paste0('alpha_erd_res ~', resp," + (1|region) + (1|subj)")}
   else
   {""}
 }
@@ -85,8 +85,8 @@ run_bayesian_analysis <- function(resp, indep, dat, save_path,
   adj <- paste0(resp, "_adj")
   if (indep=='post'){fml  <- build_formula(adj, include_alpha_post = TRUE, include_alpha_erd = FALSE)}
   else {fml  <- build_formula(adj, include_alpha_post = FALSE, include_alpha_erd = TRUE)}
-  if (indep=='post'){fml0  <- 'alpha_post_res ~ 1 + (1|region)'}
-  else {fml0  <- 'alpha_erd_res ~ 1+ (1|region)'}
+  if (indep=='post'){fml0  <- 'alpha_post_res ~ 1 + (1|region) + (1|subj)'}
+  else {fml0  <- 'alpha_erd_res ~ 1+ (1|region) + (1|subj)'}
   
   # ── File paths ──────────────────────────────────────────────────────────────
   rds_m   <- file.path(save_path, paste0("brm_", indep, "_", resp, "_native.rds"))
@@ -287,7 +287,7 @@ prior_simple_null <- c(set_prior("normal(0,5)", class = "Intercept"))
 #'
 #' Differences from run_bayesian_analysis():
 #'   - Data is pre-filtered to one region (e.g. dat[dat$region == "V1_both", ])
-#'   - No random intercept (1|region) in the formula
+#'   - No random intercept in the formula
 #'   - Uses prior_simple throughout
 #'   - Runs two model pairs: "post" (alpha_post_res) and "erd" (alpha_erd_res)
 #'   - Saves one JSON per model type: results_lgn_post_<resp>.json / results_lgn_erd_<resp>.json
