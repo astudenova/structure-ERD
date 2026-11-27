@@ -214,13 +214,13 @@ for (response in response_vars) {
   adj <- paste0(response, "_adj")
   
   # --- POST ---
-  formula_str <- paste("alpha_post_res ~", adj," + (1|region)")
+  formula_str <- paste("alpha_post_res ~", adj," + (1|region) + (1|subj)")
   post_file <- file.path(CODE_DIR,"stats",paste0("post_", response, ".json"))
   post_fit <- run_regression(formula_str=formula_str,dat=dat,out_file=post_file)
   print(summary(post_fit$model))
   
   # --- ERD ---
-  formula_str <- paste("alpha_erd_res ~", adj," + (1|region)")
+  formula_str <- paste("alpha_erd_res ~", adj," + (1|region) + (1|subj)")
   erd_file <- file.path(CODE_DIR,"stats",paste0("erd_", response, ".json"))
   erd_fit <- run_regression(formula_str = formula_str,dat = dat,out_file = erd_file)
   print(summary(erd_fit$model))
@@ -231,22 +231,20 @@ for (response in response_vars) {
 # --------------------------------------------------
 response_vars <- c("r1_slope", "r2s_slope", "mt_slope",
                    "r1_swm", "r2s_swm", "mt_swm",
-                   "r1_cc", "r2s_cc", "mt_cc",
-                   "r1_supra_res", "r1_gran_res", "r1_infra_res",
-                   "r1_supra_res_cc", "r1_gran_res_cc", "r1_infra_res_cc")
+                   "r1_supra_res", "r1_gran_res", "r1_infra_res")
 
 for (response in response_vars) {
   cat("\n====", response, "====\n")
   adj <- paste0(response, "_adj")
   
   # --- POST ---
-  formula_str <- paste("alpha_post_res ~", adj," + (1|region)")
+  formula_str <- paste("alpha_post_res ~", adj," + (1|region) + (1|subj)")
   post_file <- file.path(CODE_DIR,"stats",paste0("post_", response, ".json"))
   post_fit <- run_regression(formula_str=formula_str,dat=dat,out_file=post_file)
   print(summary(post_fit$model))
   
   # --- ERD ---
-  formula_str <- paste("alpha_erd_res ~", adj," + (1|region)")
+  formula_str <- paste("alpha_erd_res ~", adj," + (1|region) + (1|subj)")
   erd_file <- file.path(CODE_DIR,"stats",paste0("erd_", response, ".json"))
   erd_fit <- run_regression(formula_str = formula_str,dat = dat,out_file = erd_file)
   print(summary(erd_fit$model))
@@ -263,13 +261,13 @@ for (response in response_vars) {
   cat("\n====", response, "====\n")
   adj <- paste0(response, "_adj")
   # --- POST ---
-  formula_str <- paste("alpha_post_res ~", adj," + (1|region)")
+  formula_str <- paste("alpha_post_res ~", adj," + (1|region) + (1|subj)")
   post_file <- file.path(CODE_DIR,"stats",paste0("post_", response, ".json"))
   post_fit <- run_regression(formula_str=formula_str,dat=dat,out_file=post_file)
   print(summary(post_fit$model))
   
   # --- ERD ---
-  formula_str <- paste("alpha_erd_res ~", adj," + (1|region)")
+  formula_str <- paste("alpha_erd_res ~", adj," + (1|region) + (1|subj)")
   erd_file <- file.path(CODE_DIR,"stats",paste0("erd_", response, ".json"))
   erd_fit <- run_regression(formula_str = formula_str,dat = dat,out_file = erd_file)
   print(summary(erd_fit$model))
@@ -284,12 +282,12 @@ for (response in response_vars) {
   print(response)
   adj <- paste0(response, "_adj")
 
-  formula_str <- paste("alpha_post_res ~", adj," + (1|region)")
+  formula_str <- paste("alpha_post_res ~", adj," + (1|region) + (1|subj)")
   post_file <- file.path(CODE_DIR,"stats",paste0("post_", response, ".json"))
   post_fit <- run_regression(formula_str=formula_str,dat=dat,out_file=post_file)
   print(summary(post_fit$model))
   
-  formula_str <- paste("alpha_erd_res ~", adj," + (1|region)")
+  formula_str <- paste("alpha_erd_res ~", adj," + (1|region) + (1|subj)")
   erd_file <- file.path(CODE_DIR,"stats",paste0("erd_", response, ".json"))
   erd_fit <- run_regression(formula_str = formula_str,dat = dat,out_file = erd_file)
   print(summary(erd_fit$model))
@@ -329,6 +327,39 @@ print(summary(erd_fit$model))
 
 
 # ------------------------------------------
+# run post-hoc tests
+# ------------------------------------------
+response_vars <- c(
+  "r1_supra", "r1_gran", "r1_infra",
+  "r2s_supra", "r2s_gran", "r2s_infra",
+  "mt_supra", "mt_gran", "mt_infra"
+)
+
+regions <- c("M1_left","S1_right","V1_both","A1_both")
+for (region in regions) {
+  dat_reg <- dat[dat$region==region,]
+
+
+  for (response in response_vars) {
+    cat("\n====", response, "====\n")
+    adj <- paste0(response, "_adj")
+    
+    # --- POST ---
+    formula_str <- paste("alpha_post_res ~", adj)
+    post_file <- file.path(CODE_DIR,"stats",paste0("post_", response, "_",region,".json"))
+    post_fit <- run_regression_lm(formula_str = formula_str,dat = dat_reg,out_file = post_file)
+    print(summary(post_fit$model))
+    
+    # --- ERD ---
+    formula_str <- paste("alpha_erd_res ~", adj)
+    erd_file <- file.path(CODE_DIR,"stats",paste0("erd_", response, "_",region, ".json"))
+    erd_fit <- run_regression_lm(formula_str = formula_str,dat = dat_reg,out_file = erd_file)
+    print(summary(erd_fit$model))
+  }
+}
+
+
+# ------------------------------------------
 # plot
 # ------------------------------------------
 library(lme4)
@@ -347,21 +378,21 @@ make_plot <- function(model, xvar, data, title, xlab) {
   plot_df <- data.frame(
     x     = mf[[xvar]],
     y     = mf[["alpha_erd_res"]],
-    field = data[rownames(mf), "field"]
+    region = data[rownames(mf), "region"]
   )
   label <- sprintf("beta = %.3f [%.3f, %.3f]\nt = %.2f",
                    beta, ci[xvar, 1], ci[xvar, 2], t_val)
   
   ggplot(plot_df, aes(x = x, y = y)) +
-    geom_point(aes(colour = field), alpha = 0.4, size = 4) +
+    geom_point(colour = "grey40", aes(fill = factor(region)), alpha = 0.4, size = 4, shape = 21) +
     geom_abline(intercept = icpt, slope = beta, colour = "grey40", linewidth = 1) +
     annotate("text", x = -Inf, y = Inf, label = label,
              hjust = -0.1, vjust = 1.3, size = 3.2, fontface = "italic") +
     labs(title = title,
          x = paste(xlab, "(residuals)"),
          y = "ERD (residuals)",
-         colour = "Field strength") +
-    scale_colour_manual(values = c("3T" = "#440154", "7T" = "#35B779")) +
+         colour = "Region") +
+    scale_fill_manual(values = c("A1_both" = "#009E00", "V1_both" = "#56B4E9","S1_right" = "#E69F00", "M1_left" = "#CC79A7")) +
     theme_classic(base_size = 11) +
     theme(legend.position = "bottom",
           legend.title = element_text(face = "bold"))
@@ -390,7 +421,7 @@ response_labels <- c(
 plot_list <- list()
 for (response in response_vars) {
   adj <- paste0(response, "_adj")
-  fit <- lmer(as.formula(paste("alpha_erd_res ~", adj, "+ (1|region)")),
+  fit <- lmer(as.formula(paste("alpha_erd_res ~", adj, "+ (1|region) + (1|subj)")),
               data = dat, REML = FALSE, control = lmm_ctrl)
   plot_list[[response]] <- make_plot(fit, adj, dat,
                                      response_labels[[response]],
@@ -433,7 +464,7 @@ response_labels <- c(
 plot_list <- list()
 for (response in response_vars) {
   adj <- paste0(response, "_adj")
-  fit <- lmer(as.formula(paste("alpha_erd_res ~", adj, "+ (1|region)")),
+  fit <- lmer(as.formula(paste("alpha_erd_res ~", adj, "+ (1|region) + (1|subj)")),
               data = dat, REML = FALSE, control = lmm_ctrl)
   plot_list[[response]] <- make_plot(fit, adj, dat,
                                      response_labels[[response]],
@@ -460,7 +491,7 @@ plot_list <- list()
 for (response in response_vars) {
   adj <- paste0(response, "_adj")
   if (response == "tha_massp") {
-    fit <- lmer(as.formula(paste("alpha_erd_res ~", adj, "+ (1|region)")),
+    fit <- lmer(as.formula(paste("alpha_erd_res ~", adj, "+ (1|region) + (1|subj)")),
                 data = dat, REML = FALSE, control = lmm_ctrl)
   } else {
     reg <- ifelse(response == "lgn_massp", "V1_both", "A1_both")
@@ -473,7 +504,7 @@ for (response in response_vars) {
 combined <- wrap_plots(plot_list, ncol = 3) +
   plot_layout(guides = "collect") & theme(legend.position = "bottom")
 ggsave(file.path(CODE_DIR, "plots", "JBA_partial_regression_subcort_erd.pdf"),
-       combined, width = 12, height = 4, dpi = 300)
+       combined, width = 12, height = 4.5, dpi = 300)
 
 #print(combined)
 
