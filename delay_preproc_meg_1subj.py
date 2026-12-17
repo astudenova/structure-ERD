@@ -62,7 +62,7 @@ import matplotlib.pyplot as plt
 import mne
 from mne.preprocessing import find_bad_channels_maxwell, annotate_muscle_zscore, ICA, read_ica, \
     compute_average_dev_head_t
-
+mne.viz.set_browser_backend('matplotlib')
 from tools_external import _get_global_reject_epochs
 from tools_general import save_json, load_json
 
@@ -205,7 +205,7 @@ def run_maxwell_filter(subj):
                                                                                                         'd'] else None
 
         # Find initial head position
-        if '1' in fname:
+        if block == '1':
             destination = raw.info['dev_head_t']
 
         # Set coordinate frame
@@ -724,6 +724,6 @@ if __name__ == '__main__':
     # after these inspect ica and store it to the file
     # ==========================
     subj = sys.argv[1]
-    # apply_ica(subj)
-    # detect_autoreject(subj)
+    apply_ica(subj)
+    detect_autoreject(subj)
     run_epochs(subj, reject=False)

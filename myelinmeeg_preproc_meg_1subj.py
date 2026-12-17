@@ -30,7 +30,7 @@ import matplotlib.pyplot as plt
 import mne
 from mne.preprocessing import find_bad_channels_maxwell, annotate_muscle_zscore, ICA, read_ica, \
     compute_average_dev_head_t
-
+mne.viz.set_browser_backend('matplotlib')
 from tools_external import _get_global_reject_epochs
 from tools_general import save_json, load_json
 from tools_signal import time_to_samples
@@ -169,7 +169,7 @@ def run_maxwell_filter(subj, iid):
                                                                                                         'd'] else None
 
         # Find initial head position
-        if '1' in fname:
+        if fname[-5:-4] == '1':
             destination = raw.info['dev_head_t']
 
         # Set coordinate frame
@@ -883,20 +883,20 @@ def run_epochs(subj, reject=False):
 
 
 if __name__ == '__main__':
-    iid = input("Type the subject ID ")
-    subj = 'sub-0' + iid[2:-1]
-    inspect_raw(subj, iid)
+    # iid = input("Type the subject ID ")
+    # subj = 'sub-0' + iid[2:-1]
+    # inspect_raw(subj, iid)
     # ==========================
     # inspect channels and save rejects to the file
     # ==========================
-    iid = sys.argv[1]
-    subj = 'sub-0' + iid[2:-1]
-    head_movements(subj, iid)
-    run_maxwell_filter(subj, iid)
-    artifact_annotation(subj)
-    filter_bandpass(subj)
-    run_events(subj, iid)
-    run_ica(subj)
+    # iid = sys.argv[1]
+    # subj = 'sub-0' + iid[2:-1]
+    # head_movements(subj, iid)
+    # run_maxwell_filter(subj, iid)
+    # artifact_annotation(subj)
+    # filter_bandpass(subj)
+    # run_events(subj, iid)
+    # run_ica(subj)
     # ==========================
     # after these inspect ica and store it to the file
     # ==========================

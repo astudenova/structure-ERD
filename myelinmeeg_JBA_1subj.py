@@ -292,8 +292,6 @@ if __name__ == '__main__':
     subj = 'sub-0' + iid[2:-1]
     # surf_to_parc_mri(subj, base_dir_mri)
     # surf_to_parc_mri_der(subj, base_dir_mri)
-    # surf_to_parc_meg(subj, base_dir_meg, cond='mov')
-    # surf_to_parc_meg(subj, base_dir_meg, cond='mns')
     #
     # surf_to_parc_meg(subj, base_dir_meg, cond='mov', subtr=True)
     # surf_to_parc_meg(subj, base_dir_meg, cond='mns', subtr=True)
