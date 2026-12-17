@@ -160,12 +160,7 @@ r1_gran_res <- lm(r1_gran ~ r1_swm, data=dat)$residuals
 dat$r1_gran_res <- r1_gran_res
 r1_supra_res <- lm(r1_supra ~ r1_swm, data=dat)$residuals
 dat$r1_supra_res <- r1_supra_res
-r1_infra_res <- lm(r1_infra ~ r1_cc, data=dat)$residuals
-dat$r1_infra_res_cc <- r1_infra_res
-r1_gran_res <- lm(r1_gran ~ r1_cc, data=dat)$residuals
-dat$r1_gran_res_cc <- r1_gran_res
-r1_supra_res <- lm(r1_supra ~ r1_cc, data=dat)$residuals
-dat$r1_supra_res_cc <- r1_supra_res
+
 
 
 covs_full <- " alpha_pre + brain_vol + field + skull_thick + age"
@@ -183,8 +178,8 @@ myelin_vars  <- c("r1_supra", "r1_gran", "r1_infra",
                   "r2s_supra", "r2s_gran", "r2s_infra",
                   "mt_supra", "mt_gran", "mt_infra")
 explor_vars  <- c("r1_slope", "r2s_slope", "mt_slope",
-                  "r1_swm", "r2s_swm", "mt_swm","r1_cc","r2s_cc","mt_cc",
-                  "r1_supra_res", "r1_gran_res", "r1_infra_res","r1_supra_res_cc", "r1_gran_res_cc", "r1_infra_res_cc")
+                  "r1_swm", "r2s_swm", "mt_swm",
+                  "r1_supra_res", "r1_gran_res", "r1_infra_res")
 extra_vars   <- c("gm_vol", "cthick")
 tha_vol_vars <- "tha_massp"
 tha_myel_vars <- c("tha_myelinR1", "tha_myelinR2s", "tha_myelinMT")

@@ -14,10 +14,10 @@ TARGET_PARAMS <-  c(
   "b_r2s_supra_adj", "b_r2s_gran_adj", "b_r2s_infra_adj",
   "b_mt_supra_adj", "b_mt_gran_adj", "b_mt_infra_adj",
   "b_r1_slope_adj", "b_r2s_slope_adj", "b_mt_slope_adj",
-  "b_r1_swm_adj", "b_r2s_swm_adj", "b_mt_swm_adj", "b_r1_cc_adj", "b_r2s_cc_adj", "b_mt_cc_adj",
+  "b_r1_swm_adj", "b_r2s_swm_adj", "b_mt_swm_adj", 
   "b_tract_corr_v1_adj","b_tract_corr_v2_adj",
   "b_r1_supra_res_wm_v1_adj", "b_r1_gran_res_wm_v1_adj", "b_r1_infra_res_wm_v1_adj","b_r1_supra_res_wm_v2_adj", "b_r1_gran_res_wm_v2_adj", "b_r1_infra_res_wm_v2_adj",
-  "b_r1_supra_res_adj", "b_r1_gran_res_adj",  "b_r1_infra_res_adj","b_r1_supra_res_cc_adj", "b_r1_gran_res_cc_adj",  "b_r1_infra_res_cc_adj",
+  "b_r1_supra_res_adj", "b_r1_gran_res_adj",  "b_r1_infra_res_adj",
   "b_tha_massp_adj","b_tha_myelinR1_adj", "b_tha_myelinR2s_adj", "b_tha_myelinMT_adj",
   "b_lgn_massp_adj","b_mgn_massp_adj"
 )
