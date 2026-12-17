@@ -25,6 +25,7 @@ os.system("python myelinmeeg_preproc_meg.py")
 # ------------------------------------
 
 os.system("python save_to_file_JBA.py")
+os.system("python save_to_file_deepwm.py")
 os.system("python save_to_file_JBA_latency.py")
 os.system("python save_to_file_ROI.py")
 os.system("python save_to_file_ROI_latency.py")
@@ -44,6 +45,7 @@ os.system("Rscript p_stats_native_latency.R")
 
 os.system("Rscript p_stats_model_check.R")
 os.system("Rscript p_stats_model_save_for_report.R")
+os.system("python stats_models_regression_save_for_report.py")
 
 
 # ------------------------------------
