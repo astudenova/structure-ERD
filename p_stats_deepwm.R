@@ -206,7 +206,7 @@ for (response in response_vars) {
 #=============================
 #=============================
 #=============================
-# LATENCY
+# LATENCY JBA
 #=============================
 #=============================
 #=============================
@@ -293,6 +293,101 @@ for (response in response_vars) {
   }
   
   out_file <- file.path(CODE_DIR,"stats",paste0("JBA_lat_", response, ".json"))
+  if (!is.null(out_file)) {
+    write_json(
+      results,
+      path = out_file,
+      pretty = TRUE,
+      auto_unbox = TRUE
+    )
+  }
+}
+
+
+
+#=============================
+#=============================
+#=============================
+# LATENCY native
+#=============================
+#=============================
+#=============================
+CODE_DIR <- "/data/u_studenova_software/PycharmProjects/structure-ERD"
+SUBJ_DIR <- "/data/p_03002/data/bids/"
+dat <- read.csv(file.path(CODE_DIR,"stats/parc_native_latency_deepwm.csv"),
+                colClasses = c("character","character","character","character","numeric","numeric",
+                               "numeric","numeric","numeric","numeric","numeric",
+                               "numeric","numeric","numeric","numeric","numeric",
+                               "numeric","numeric","numeric"))
+
+
+# Identify numeric columns
+dat$.orig_row <- seq_len(nrow(dat))
+
+# Split, scale, and recombine
+dat_scaled <- do.call(rbind, lapply(split(dat, dat$region), function(df_group) {
+  num_cols <- names(df_group)[sapply(df_group, is.numeric)]
+  df_group[num_cols] <- lapply(df_group[num_cols], function(x) {
+    (x - mean(x, na.rm = TRUE)) / sd(x, na.rm = TRUE)
+  })  
+  df_group
+}))
+
+# Restore original order
+dat <- dat_scaled[order(dat_scaled$.orig_row), ]
+
+# Remove temporary column
+dat$.orig_row <- NULL
+
+
+covs_full <- " brain_vol + skull_thick + age"
+
+# returns residuals aligned to the rows of dat (NA where the model had NA)
+adjust_var <- function(var, dat, covs, rows = rep(TRUE, nrow(dat))) {
+  out <- rep(NA_real_, nrow(dat))
+  fit <- lm(as.formula(paste(var, "~", covs)),
+            data = dat[rows, ], na.action = na.exclude)
+  out[rows] <- residuals(fit)
+  out
+}
+
+myelin_vars  <- c("r1_supra", "r1_gran", "r1_infra",
+                  "r2s_supra", "r2s_gran", "r2s_infra",
+                  "mt_supra", "mt_gran", "mt_infra")
+extra_vars   <- c("tract_corr_v1","tract_corr_v2")
+
+for (v in c(myelin_vars, extra_vars)) {
+  dat[[paste0(v, "_adj")]] <- adjust_var(v, dat, covs_full)
+}
+
+
+response_vars <- c(
+  "tract_corr_v1","tract_corr_v2"
+)
+
+for (response in response_vars) {
+  cat("\n====", response, "====\n")
+  adj <- paste0(response, "_adj")
+  
+  # --- lat ---
+  formula_str <- paste("latency ~ ", adj)
+  model <- lm(as.formula(formula_str), data = dat)
+  tbl <- coef(summary(model))
+  
+  # Keep beta, t-value, and p-value (if available)
+  results <- data.frame(
+    term = rownames(tbl),
+    beta = tbl[, "Estimate"],
+    t_value = tbl[, "t value"],
+    check.names = FALSE
+  )
+  
+  # p-values are available only if lmerTest is loaded
+  if ("Pr(>|t|)" %in% colnames(tbl)) {
+    results$p_value <- tbl[, "Pr(>|t|)"]
+  }
+  
+  out_file <- file.path(CODE_DIR,"stats",paste0("native_lat_", response, ".json"))
   if (!is.null(out_file)) {
     write_json(
       results,
